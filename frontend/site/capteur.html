@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Capteur - Copernic</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="logo"><span class="logo-point"></span>Copernic IoT</div>
+    <nav>
+      <a href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Tableau de bord</a>
+      <a href="parc.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>Parc des capteurs</a>
+      <a href="capteur.html" id="lien-nouveau" class="actif"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>Nouveau capteur</a>
+    </nav>
+    <div class="sidebar-bas">Bâtiment Copernic<br>Capteurs simulés</div>
+  </aside>
+
+  <div class="contenu">
+    <header class="topbar">
+      <h1 id="titre-page">Déclarer un capteur</h1>
+      <span class="maj" id="maj"></span>
+    </header>
+
+  <main>
+    <div id="message" class="message"></div>
+
+    <form id="formulaire" class="bloc" novalidate>
+      <h2 id="titre">Déclarer un nouveau capteur</h2>
+
+      <div class="grille-formulaire">
+        <div class="champ" id="c-external_id">
+          <label for="external_id">Identifiant unique <span class="obligatoire">*</span></label>
+          <input id="external_id" name="external_id" placeholder="COP-TEMP-002" maxlength="50">
+          <div class="aide">Majuscules, chiffres et tirets, ex. COP-TEMP-002. Ne pourra plus être modifié.</div>
+          <div class="erreur-champ"></div>
+        </div>
+
+        <div class="champ" id="c-name">
+          <label for="name">Nom du capteur <span class="obligatoire">*</span></label>
+          <input id="name" name="name" placeholder="Température 0B240 (simulé)" maxlength="150">
+          <div class="erreur-champ"></div>
+        </div>
+
+        <div class="champ" id="c-type_code">
+          <label for="type_code">Type <span class="obligatoire">*</span></label>
+          <select id="type_code" name="type_code"><option value="">Choisir...</option></select>
+          <div class="erreur-champ"></div>
+        </div>
+
+        <div class="champ">
+          <label for="batiment">Bâtiment</label>
+          <input id="batiment" value="Copernic" readonly>
+        </div>
+
+        <div class="champ" id="c-floor">
+          <label for="floor">Étage <span class="obligatoire">*</span></label>
+          <select id="floor"><option value="">Choisir...</option></select>
+          <div class="erreur-champ"></div>
+        </div>
+
+        <div class="champ" id="c-room_id">
+          <label for="room_id">Salle ou zone <span class="obligatoire">*</span></label>
+          <select id="room_id" name="room_id" disabled><option value="">Choisir d'abord l'étage</option></select>
+          <div class="erreur-champ"></div>
+        </div>
+
+        <div class="champ" id="c-company_id">
+          <label for="company_id">Société installatrice</label>
+          <select id="company_id" name="company_id"><option value="">Aucune</option></select>
+          <div class="erreur-champ"></div>
+        </div>
+
+        <div class="champ">
+          <label for="model">Référence fabricant / modèle</label>
+          <input id="model" name="model" maxlength="100">
+        </div>
+
+        <div class="champ">
+          <label for="serial_number">Numéro de série</label>
+          <input id="serial_number" name="serial_number" maxlength="100">
+        </div>
+
+        <div class="champ" id="c-installed_at">
+          <label for="installed_at">Date d'installation</label>
+          <input id="installed_at" name="installed_at" type="date">
+          <div class="erreur-champ"></div>
+        </div>
+
+        <div class="champ" id="c-admin_status">
+          <label for="admin_status">État administratif <span class="obligatoire">*</span></label>
+          <select id="admin_status" name="admin_status">
+            <option value="active">Actif</option>
+            <option value="maintenance">En maintenance</option>
+            <option value="disabled">Désactivé</option>
+          </select>
+          <div class="erreur-champ"></div>
+        </div>
+      </div>
+
+      <h3>Seuils (facultatif)</h3>
+      <div class="champ" id="c-thresholds">
+        <div id="seuils"><p class="aide">Choisissez un type pour voir les seuils possibles.</p></div>
+        <div class="erreur-champ"></div>
+      </div>
+
+      <div class="actions">
+        <button type="submit" id="btn-enregistrer">Enregistrer</button>
+        <a class="bouton secondaire" id="btn-annuler" href="parc.html">Annuler</a>
+      </div>
+    </form>
+  </main>
+  </div>
+
+  <script src="api.js"></script>
+  <script src="capteur.js"></script>
+</body>
+</html>

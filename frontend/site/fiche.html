@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fiche capteur - Copernic</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="logo"><span class="logo-point"></span>Copernic IoT</div>
+    <nav>
+      <a href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Tableau de bord</a>
+      <a href="parc.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>Parc des capteurs</a>
+      <a href="capteur.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>Nouveau capteur</a>
+    </nav>
+    <div class="sidebar-bas">Bâtiment Copernic<br>Capteurs simulés</div>
+  </aside>
+
+  <div class="contenu">
+    <header class="topbar">
+      <h1>Fiche capteur</h1>
+      <span class="maj" id="maj"></span>
+    </header>
+
+  <main>
+    <div id="message" class="message"></div>
+
+    <section class="bloc">
+      <h2 id="titre">Fiche capteur</h2>
+      <dl class="fiche" id="details"></dl>
+
+      <div class="actions">
+        <a id="btn-modifier" class="bouton" href="#">Modifier</a>
+        <button id="btn-desactiver" class="danger">Désactiver</button>
+        <button id="btn-reactiver" class="secondaire" style="display:none">Réactiver</button>
+        <a class="bouton secondaire" href="parc.html">Retour au parc</a>
+      </div>
+    </section>
+  </main>
+  </div>
+
+  <script src="api.js"></script>
+  <script src="fiche.js"></script>
+</body>
+</html>

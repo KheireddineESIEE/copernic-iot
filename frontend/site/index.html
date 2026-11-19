@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tableau de bord - Copernic</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="logo"><span class="logo-point"></span>Copernic IoT</div>
+    <nav>
+      <a href="index.html" class="actif"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Tableau de bord</a>
+      <a href="parc.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>Parc des capteurs</a>
+      <a href="capteur.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>Nouveau capteur</a>
+    </nav>
+    <div class="sidebar-bas">Bâtiment Copernic<br>Capteurs simulés</div>
+  </aside>
+
+  <div class="contenu">
+    <header class="topbar">
+      <h1>Tableau de bord</h1>
+      <span class="maj" id="maj"></span>
+    </header>
+
+    <main>
+      <div id="message" class="message"></div>
+
+      <!-- Tuiles d'indicateurs -->
+      <section class="tuiles">
+        <div class="tuile">
+          <div class="icone bleu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="12" r="3"/></svg></div>
+          <div><div class="valeur" id="ind-total">-</div><div class="libelle">Capteurs au total</div></div>
+        </div>
+        <div class="tuile">
+          <div class="icone bleu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="5 12 10 17 19 7"/></svg></div>
+          <div><div class="valeur" id="ind-actifs">-</div><div class="libelle">Actifs</div></div>
+        </div>
+        <div class="tuile">
+          <div class="icone vert"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12a10 10 0 0 1 14 0"/><path d="M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></svg></div>
+          <div><div class="valeur" id="ind-online">-</div><div class="libelle">En ligne</div></div>
+        </div>
+        <div class="tuile">
+          <div class="icone rouge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="4" x2="20" y2="20"/><path d="M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></svg></div>
+          <div><div class="valeur" id="ind-offline">-</div><div class="libelle">Hors ligne</div></div>
+        </div>
+        <div class="tuile">
+          <div class="icone orange"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/></svg></div>
+          <div><div class="valeur" id="ind-maintenance">-</div><div class="libelle">En maintenance</div></div>
+        </div>
+      </section>
+
+      <section class="grille-widgets">
+        <div class="widget">
+          <h3>État des capteurs</h3>
+          <div class="anneau-zone">
+            <div class="anneau" id="anneau"><div class="anneau-centre"><strong id="anneau-total">-</strong><span>capteurs</span></div></div>
+            <ul class="legende" id="legende"></ul>
+          </div>
+        </div>
+        <div class="widget">
+          <h3>Capteurs par type</h3>
+          <div id="par-type"></div>
+        </div>
+        <div class="widget">
+          <h3>Capteurs par étage</h3>
+          <div id="par-etage"></div>
+        </div>
+      </section>
+
+      <section class="grille-widgets">
+        <div class="widget large">
+          <h3>Plan du bâtiment Copernic</h3>
+          <div id="plan"></div>
+        </div>
+      </section>
+
+      <section class="grille-widgets">
+        <div class="widget moyen">
+          <h3>À surveiller</h3>
+          <ul class="liste-widget" id="surveiller"></ul>
+        </div>
+        <div class="widget moyen">
+          <h3>Derniers capteurs déclarés</h3>
+          <ul class="liste-widget" id="derniers"></ul>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="api.js"></script>
+  <script src="dashboard.js"></script>
+</body>
+</html>

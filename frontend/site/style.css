@@ -1,0 +1,284 @@
+/* Style commun à toutes les pages du site Copernic */
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 15px;
+  color: #1f2937;
+  background: #f4f6f9;
+}
+
+/* ---------- Mise en page : barre latérale + contenu ---------- */
+body { display: flex; min-height: 100vh; }
+
+.sidebar {
+  width: 230px;
+  flex-shrink: 0;
+  background: #1e2a3a;
+  color: #cbd5e1;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 14px;
+}
+.logo { display: flex; align-items: center; gap: 10px; color: white; font-weight: bold; font-size: 17px; margin: 0 8px 28px; }
+.logo-point { width: 14px; height: 14px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.25); }
+.sidebar nav a {
+  display: flex; align-items: center; gap: 10px;
+  color: #cbd5e1; text-decoration: none;
+  padding: 10px 12px; border-radius: 8px; margin-bottom: 4px;
+}
+.sidebar nav a svg { width: 18px; height: 18px; flex-shrink: 0; }
+.sidebar nav a:hover { background: #2a3a4f; color: white; }
+.sidebar nav a.actif { background: #2563eb; color: white; }
+.sidebar-bas { margin-top: auto; font-size: 12px; color: #7d8ba0; padding: 0 8px; line-height: 1.6; }
+
+.contenu { flex: 1; min-width: 0; }
+.topbar {
+  background: white;
+  border-bottom: 1px solid #e5e7eb;
+  height: 64px;
+  padding: 0 28px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.topbar h1 { font-size: 20px; margin: 0; }
+.topbar .maj { font-size: 13px; color: #6b7280; }
+
+main { max-width: 1300px; margin: 24px auto; padding: 0 24px; }
+h2 { margin-top: 0; }
+
+/* Sur petit écran, la barre latérale passe en haut */
+@media (max-width: 800px) {
+  body { flex-direction: column; }
+  .sidebar { width: auto; flex-direction: row; align-items: center; flex-wrap: wrap; padding: 12px; }
+  .logo { margin: 0 16px 0 0; }
+  .sidebar nav { display: flex; flex-wrap: wrap; }
+  .sidebar-bas { display: none; }
+}
+
+/* ---------- Cartes d'indicateurs ---------- */
+.indicateurs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.carte {
+  background: white;
+  border-radius: 8px;
+  padding: 14px 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+.carte .valeur { font-size: 28px; font-weight: bold; }
+.carte .libelle { color: #6b7280; font-size: 13px; }
+
+/* ---------- Bloc blanc (filtres, tableau, formulaire) ---------- */
+.bloc {
+  background: white;
+  border-radius: 8px;
+  padding: 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  margin-bottom: 20px;
+}
+
+.filtres {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+}
+
+label { display: block; font-size: 13px; color: #374151; margin-bottom: 4px; }
+input, select {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 14px;
+  background: white;
+}
+input:focus, select:focus { outline: 2px solid #3b82f6; border-color: #3b82f6; }
+input[readonly] { background: #f1f5f9; color: #6b7280; }
+
+/* ---------- Tableau ---------- */
+.tableau-defilant { overflow-x: auto; }   /* sur petit écran, le tableau défile */
+table { width: 100%; border-collapse: collapse; min-width: 900px; }
+th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #e5e7eb; }
+th { font-size: 13px; color: #6b7280; white-space: nowrap; }
+th.triable { cursor: pointer; }
+th.triable:hover { color: #1e3a5f; }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: #f8fafc; }
+.vide { text-align: center; color: #6b7280; padding: 30px; }
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+/* ---------- État de communication : pastille de couleur ---------- */
+.comm { white-space: nowrap; }
+.comm::before {
+  content: "";
+  display: inline-block;
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.comm.online::before  { background: #16a34a; }
+.comm.offline::before { background: #dc2626; }
+.comm.unknown::before { background: #9ca3af; }
+
+/* ---------- État administratif : étiquette encadrée (pour ne pas confondre) ---------- */
+.admin {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid;
+  border-radius: 4px;
+  font-size: 12px;
+}
+.admin.active      { color: #1e3a5f; border-color: #1e3a5f; }
+.admin.maintenance { color: #b45309; border-color: #b45309; }
+.admin.disabled    { color: #6b7280; border-color: #9ca3af; text-decoration: line-through; }
+
+/* ---------- Boutons ---------- */
+button, .bouton {
+  display: inline-block;
+  padding: 9px 16px;
+  border: none;
+  border-radius: 6px;
+  font-size: 14px;
+  cursor: pointer;
+  text-decoration: none;
+  background: #1e3a5f;
+  color: white;
+}
+button:hover, .bouton:hover { background: #2c5282; }
+button:disabled { background: #9ca3af; cursor: not-allowed; }
+.bouton.secondaire, button.secondaire { background: #e5e7eb; color: #1f2937; }
+.bouton.danger, button.danger { background: #dc2626; }
+
+/* ---------- Messages ---------- */
+.message { padding: 12px 14px; border-radius: 6px; margin-bottom: 16px; display: none; }
+.message.succes { display: block; background: #dcfce7; color: #166534; }
+.message.erreur { display: block; background: #fee2e2; color: #991b1b; }
+
+/* ---------- Formulaire ---------- */
+.grille-formulaire {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+}
+.champ .aide { font-size: 12px; color: #6b7280; margin-top: 3px; }
+.champ .erreur-champ { font-size: 12px; color: #dc2626; margin-top: 3px; min-height: 14px; }
+.champ.invalide input, .champ.invalide select { border-color: #dc2626; }
+.obligatoire { color: #dc2626; }
+.seuil { display: grid; grid-template-columns: 140px 1fr 1fr; gap: 10px; align-items: end; margin-bottom: 8px; }
+.actions { display: flex; gap: 10px; margin-top: 20px; }
+
+/* ---------- Fiche détaillée ---------- */
+.fiche { display: grid; grid-template-columns: 220px 1fr; gap: 10px 20px; }
+.fiche dt { color: #6b7280; }
+.fiche dd { margin: 0; }
+
+/* ---------- Tableau de bord (widgets) ---------- */
+.grille-widgets {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.widget {
+  background: white;
+  border-radius: 12px;
+  padding: 18px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  grid-column: span 4;
+  min-width: 0;
+}
+.widget.large { grid-column: span 12; }
+.widget.moyen { grid-column: span 6; }
+.widget h3 {
+  margin: 0 0 14px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #6b7280;
+}
+@media (max-width: 1000px) {
+  .widget, .widget.moyen { grid-column: span 12; }
+}
+
+/* Tuiles d'indicateurs avec icône */
+.tuiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.tuile { background: white; border-radius: 12px; padding: 18px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); display: flex; align-items: center; gap: 14px; }
+.tuile .icone { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.tuile .icone svg { width: 22px; height: 22px; }
+.tuile .valeur { font-size: 30px; font-weight: bold; line-height: 1; }
+.tuile .libelle { font-size: 13px; color: #6b7280; margin-top: 4px; }
+.bleu   { background: #dbeafe; color: #1d4ed8; }
+.vert   { background: #dcfce7; color: #15803d; }
+.rouge  { background: #fee2e2; color: #b91c1c; }
+.orange { background: #ffedd5; color: #c2410c; }
+.gris   { background: #f1f5f9; color: #475569; }
+
+/* Anneau (donut) dessiné en CSS */
+.anneau-zone { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+.anneau {
+  width: 150px; height: 150px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.anneau-centre {
+  width: 96px; height: 96px; border-radius: 50%; background: white;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.anneau-centre strong { font-size: 26px; }
+.anneau-centre span { font-size: 12px; color: #6b7280; }
+.legende { list-style: none; padding: 0; margin: 0; font-size: 14px; }
+.legende li { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.legende .carre { width: 12px; height: 12px; border-radius: 3px; }
+.legende .nb { margin-left: auto; font-weight: bold; padding-left: 16px; }
+
+/* Barres horizontales */
+.barre-ligne { display: grid; grid-template-columns: 150px 1fr 30px; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 14px; }
+.barre-fond { background: #f1f5f9; border-radius: 6px; height: 14px; overflow: hidden; }
+.barre { height: 100%; border-radius: 6px; background: #2563eb; transition: width 0.4s; }
+.barre-ligne .nb { text-align: right; font-weight: bold; }
+
+/* Plan du bâtiment */
+.etage-ligne { display: grid; grid-template-columns: 90px 1fr; gap: 12px; margin-bottom: 12px; align-items: stretch; }
+.etage-nom {
+  background: #1e2a3a; color: white; border-radius: 8px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-weight: bold;
+}
+.etage-nom span { font-size: 11px; font-weight: normal; color: #cbd5e1; text-align: center; padding: 0 6px; }
+.salles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.salle { border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px 12px; background: #f8fafc; }
+.salle .code { font-weight: bold; }
+.salle .nom { font-size: 12px; color: #6b7280; margin-bottom: 8px; }
+.points { display: flex; flex-wrap: wrap; gap: 6px; min-height: 16px; }
+.point {
+  width: 16px; height: 16px; border-radius: 50%;
+  display: inline-block; cursor: pointer;
+  border: 2px solid white; box-shadow: 0 0 0 1px #cbd5e1;
+}
+.point.online { background: #16a34a; }
+.point.offline { background: #dc2626; }
+.point.unknown { background: #9ca3af; }
+.point.maintenance { background: #f97316; }
+.point.disabled { background: #e5e7eb; }
+.salle .aucun { font-size: 12px; color: #9ca3af; }
+
+/* Listes simples dans les widgets */
+.liste-widget { list-style: none; padding: 0; margin: 0; }
+.liste-widget li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
+.liste-widget li:last-child { border-bottom: none; }
+.liste-widget a { color: #1f2937; text-decoration: none; }
+.liste-widget a:hover { color: #2563eb; }
+.liste-widget .petit { font-size: 12px; color: #6b7280; }

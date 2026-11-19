@@ -91,7 +91,22 @@ def get_sensor_or_404(conn, sensor_id: int):
     ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Capteur introuvable")
-    return format_sensor(row)
+    sensor = format_sensor(row)
+    sensor["thresholds"] = conn.execute(
+        "SELECT metric, min_value, max_value FROM sensor_threshold WHERE sensor_id = %s ORDER BY metric",
+        [sensor_id],
+    ).fetchall()
+    return sensor
+
+
+def save_thresholds(conn, sensor_id: int, thresholds):
+    """Remplace tous les seuils d'un capteur par la nouvelle liste."""
+    conn.execute("DELETE FROM sensor_threshold WHERE sensor_id = %s", [sensor_id])
+    for t in thresholds:
+        conn.execute(
+            "INSERT INTO sensor_threshold (sensor_id, metric, min_value, max_value) VALUES (%s, %s, %s, %s)",
+            [sensor_id, t.metric, t.min_value, t.max_value],
+        )
 
 
 def check_references(conn, type_code=None, room_id=None, company_id=None):
@@ -204,13 +219,15 @@ def create_sensor(body: SensorCreate):
             ).fetchone()["id"]
         except errors.UniqueViolation:
             raise HTTPException(status_code=409, detail=f"L'identifiant {body.external_id} existe déjà")
+        save_thresholds(conn, new_id, body.thresholds)
         return get_sensor_or_404(conn, new_id)
 
 
 @app.patch("/api/sensors/{sensor_id}")
 def update_sensor(sensor_id: int, body: SensorUpdate):
     changes = body.model_dump(exclude_unset=True)  # seulement les champs envoyés
-    if not changes:
+    thresholds = changes.pop("thresholds", None)
+    if not changes and thresholds is None:
         raise HTTPException(status_code=400, detail="Aucun champ à modifier")
     for required in ("name", "type_code", "room_id", "admin_status"):
         if required in changes and changes[required] is None:
@@ -226,11 +243,13 @@ def update_sensor(sensor_id: int, body: SensorUpdate):
 
         # Les noms de colonnes viennent du modèle Pydantic (liste fermée),
         # les valeurs passent en paramètres.
-        set_sql = ", ".join(f"{col} = %({col})s" for col in changes)
+        set_sql = "".join(f"{col} = %({col})s, " for col in changes)
         conn.execute(
-            f"UPDATE sensor SET {set_sql}, updated_at = now() WHERE id = %(id)s",
+            f"UPDATE sensor SET {set_sql}updated_at = now() WHERE id = %(id)s",
             {**changes, "id": sensor_id},
         )
+        if thresholds is not None:
+            save_thresholds(conn, sensor_id, body.thresholds)
         return get_sensor_or_404(conn, sensor_id)
 
 

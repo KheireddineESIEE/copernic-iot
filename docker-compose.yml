@@ -53,9 +53,23 @@ services:
       timeout: 5s
       retries: 3
 
+  frontend:
+    build: ./frontend
+    image: copernic-frontend:1.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      backend-api:
+        condition: service_healthy
+    networks:
+      - web
+      - interne
+
 volumes:
   pgdata:
   pgadmindata:
 
 networks:
   interne:
+  web:

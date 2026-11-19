@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Parc des capteurs - Copernic</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="logo"><span class="logo-point"></span>Copernic IoT</div>
+    <nav>
+      <a href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Tableau de bord</a>
+      <a href="parc.html" class="actif"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>Parc des capteurs</a>
+      <a href="capteur.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>Nouveau capteur</a>
+    </nav>
+    <div class="sidebar-bas">Bâtiment Copernic<br>Capteurs simulés</div>
+  </aside>
+
+  <div class="contenu">
+    <header class="topbar">
+      <h1>Parc des capteurs</h1>
+      <span class="maj" id="maj"></span>
+    </header>
+
+  <main>
+    <div id="message" class="message"></div>
+
+    <!-- Indicateurs remplis par parc.js à partir de /api/dashboard/summary -->
+    <section class="indicateurs">
+      <div class="carte"><div class="valeur" id="ind-total">-</div><div class="libelle">Capteurs au total</div></div>
+      <div class="carte"><div class="valeur" id="ind-actifs">-</div><div class="libelle">Actifs</div></div>
+      <div class="carte"><div class="valeur" id="ind-online">-</div><div class="libelle">En ligne</div></div>
+      <div class="carte"><div class="valeur" id="ind-offline">-</div><div class="libelle">Hors ligne</div></div>
+      <div class="carte"><div class="valeur" id="ind-maintenance">-</div><div class="libelle">En maintenance</div></div>
+    </section>
+
+    <!-- Filtres : les listes sont remplies par l'API, pas écrites à la main -->
+    <section class="bloc filtres">
+      <div>
+        <label for="f-recherche">Recherche (nom ou identifiant)</label>
+        <input id="f-recherche" type="search" placeholder="ex. COP-TEMP">
+      </div>
+      <div>
+        <label for="f-etage">Étage</label>
+        <select id="f-etage"><option value="">Tous</option></select>
+      </div>
+      <div>
+        <label for="f-salle">Salle</label>
+        <select id="f-salle"><option value="">Toutes</option></select>
+      </div>
+      <div>
+        <label for="f-type">Type</label>
+        <select id="f-type"><option value="">Tous</option></select>
+      </div>
+      <div>
+        <label for="f-societe">Société installatrice</label>
+        <select id="f-societe"><option value="">Toutes</option></select>
+      </div>
+      <div>
+        <label for="f-etat">État</label>
+        <select id="f-etat">
+          <option value="">Tous</option>
+          <option value="online">En ligne</option>
+          <option value="offline">Hors ligne</option>
+          <option value="maintenance">Maintenance</option>
+          <option value="unknown">Inconnu</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- Tableau du parc -->
+    <section class="bloc">
+      <div class="tableau-defilant">
+        <table>
+          <thead>
+            <tr>
+              <th class="triable" data-tri="external_id">Identifiant</th>
+              <th class="triable" data-tri="name">Nom</th>
+              <th class="triable" data-tri="type">Type</th>
+              <th class="triable" data-tri="floor">Étage</th>
+              <th class="triable" data-tri="room">Salle</th>
+              <th class="triable" data-tri="company">Société</th>
+              <th>Communication</th>
+              <th class="triable" data-tri="last_seen">Dernière communication</th>
+              <th>État administratif</th>
+            </tr>
+          </thead>
+          <tbody id="lignes">
+            <tr><td colspan="9" class="vide">Chargement...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pagination">
+        <span id="info-pages"></span>
+        <button id="page-prec" class="secondaire">Précédent</button>
+        <button id="page-suiv" class="secondaire">Suivant</button>
+      </div>
+    </section>
+  </main>
+  </div>
+
+  <script src="api.js"></script>
+  <script src="parc.js"></script>
+</body>
+</html>
