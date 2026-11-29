@@ -22,7 +22,6 @@ groups:
                   |> filter(fn: (r) => r._measurement == "sensor_measurement" and r._field == "smoke_detected")
                   |> toFloat()
                   |> aggregateWindow(every: 30s, fn: max, createEmpty: false)
-                  |> aggregateWindow(every: 30s, fn: max, createEmpty: false)
           - refId: B
             datasourceUid: __expr__
             model:
