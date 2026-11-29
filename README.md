@@ -3,8 +3,8 @@
 Projet Full Stack IoT (ESIEE Paris) : gestion des capteurs du bâtiment Copernic, simulation des mesures, transport MQTT, stockage InfluxDB et visualisation Grafana. Tout tourne dans Docker et se lance avec **une seule commande**.
 
 Groupes :
-- Akli_Benhadda_Bensebah_Ha
-- Akli_Benhadda_Bensebah_Kuzdowicz
+
+- Akli_Benhadda_Bensebah_HA_Kuzdowicz
 
 ---
 
