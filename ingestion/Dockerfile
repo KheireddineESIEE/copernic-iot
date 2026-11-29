@@ -8,5 +8,4 @@ COPY app ./app
 RUN useradd --create-home ingestion
 USER ingestion
 
-# -u : les messages du journal s'affichent tout de suite dans "docker compose logs"
 CMD ["python", "-u", "-m", "app.main"]

@@ -1,7 +1,5 @@
-// Page "Fiche capteur" : tout le détail d'un capteur, avec Modifier / Désactiver.
-
 const message = document.getElementById("message");
-const id = new URLSearchParams(window.location.search).get("id");  // l'id est dans l'adresse : fiche.html?id=3
+const id = new URLSearchParams(window.location.search).get("id");
 
 function ligne(libelle, valeur) {
   return `<dt>${libelle}</dt><dd>${valeur}</dd>`;
@@ -42,7 +40,6 @@ async function chargerFiche() {
   return c;
 }
 
-// Désactiver : on demande d'abord confirmation
 document.getElementById("btn-desactiver").addEventListener("click", async () => {
   const titre = document.getElementById("titre").textContent;
   if (!confirm(`Désactiver le capteur ${titre} ?\n\nIl restera dans le référentiel avec son historique, mais sera marqué comme désactivé.`)) {
@@ -67,7 +64,6 @@ document.getElementById("btn-reactiver").addEventListener("click", async () => {
   }
 });
 
-// Message laissé par la page de création / modification
 if (sessionStorage.getItem("messageSucces")) {
   afficherMessage(message, sessionStorage.getItem("messageSucces"), "succes");
   sessionStorage.removeItem("messageSucces");

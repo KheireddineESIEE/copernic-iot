@@ -1,6 +1,3 @@
-# API REST du projet Copernic.
-# C'est le seul programme qui a le droit de parler à PostgreSQL :
-# le site web passe toujours par ces routes.
 import os
 from contextlib import asynccontextmanager
 from typing import Literal
@@ -11,22 +8,16 @@ from psycopg import errors
 from .db import pool
 from .schemas import SensorCreate, SensorUpdate
 
-# Un capteur est "en ligne" si son dernier message date de moins de X secondes.
 OFFLINE_AFTER_SECONDS = int(os.environ.get("OFFLINE_AFTER_SECONDS", "60"))
-
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    pool.open(wait=True)  # au démarrage : on ouvre les connexions
+    pool.open(wait=True)
     yield
-    pool.close()          # à l'arrêt : on les ferme proprement
-
+    pool.close()
 
 app = FastAPI(title="API Copernic", version="1.0", lifespan=lifespan)
 
-
-# Morceau de requête SQL réutilisé partout : la fiche capteur avec son type,
-# sa salle, son étage et sa société (les JOIN relient les tables entre elles).
 SENSOR_SELECT = """
 SELECT s.id, s.external_id, s.name, s.model, s.serial_number, s.installed_at,
        s.admin_status, s.last_seen, s.created_at, s.updated_at,
@@ -46,8 +37,6 @@ JOIN floor f        ON f.id = r.floor_id
 LEFT JOIN company c ON c.id = s.company_id
 """
 
-# Colonnes autorisées pour le tri (liste fermée : on ne met jamais
-# directement dans le SQL un texte envoyé par l'utilisateur).
 SORT_COLUMNS = {
     "external_id": "external_id",
     "name": "name",
@@ -58,9 +47,7 @@ SORT_COLUMNS = {
     "last_seen": "last_seen",
 }
 
-
 def format_sensor(row):
-    """Met une ligne SQL au format JSON décrit dans le sujet."""
     return {
         "id": row["id"],
         "external_id": row["external_id"],
@@ -83,7 +70,6 @@ def format_sensor(row):
         "updated_at": row["updated_at"],
     }
 
-
 def get_sensor_or_404(conn, sensor_id: int):
     row = conn.execute(
         SENSOR_SELECT + " WHERE s.id = %(id)s",
@@ -98,9 +84,7 @@ def get_sensor_or_404(conn, sensor_id: int):
     ).fetchall()
     return sensor
 
-
 def save_thresholds(conn, sensor_id: int, thresholds):
-    """Remplace tous les seuils d'un capteur par la nouvelle liste."""
     conn.execute("DELETE FROM sensor_threshold WHERE sensor_id = %s", [sensor_id])
     for t in thresholds:
         conn.execute(
@@ -108,9 +92,7 @@ def save_thresholds(conn, sensor_id: int, thresholds):
             [sensor_id, t.metric, t.min_value, t.max_value],
         )
 
-
 def check_references(conn, type_code=None, room_id=None, company_id=None):
-    """Vérifie que le type, la salle et la société existent. Renvoie l'id du type."""
     type_id = None
     if type_code is not None:
         found = conn.execute("SELECT id FROM sensor_type WHERE code = %s", [type_code]).fetchone()
@@ -125,17 +107,11 @@ def check_references(conn, type_code=None, room_id=None, company_id=None):
             raise HTTPException(status_code=422, detail=f"Société inconnue : {company_id}")
     return type_id
 
-
-# ---------- Santé du service ----------
-
 @app.get("/api/health")
 def health():
     with pool.connection() as conn:
         conn.execute("SELECT 1")
     return {"status": "ok"}
-
-
-# ---------- Capteurs ----------
 
 @app.get("/api/sensors")
 def list_sensors(
@@ -151,9 +127,6 @@ def list_sensors(
     sort: Literal["external_id", "name", "type", "floor", "room", "company", "last_seen"] = "external_id",
     order: Literal["asc", "desc"] = "asc",
 ):
-    # On construit la clause WHERE morceau par morceau, avec des paramètres
-    # (%(nom)s) : PostgreSQL reçoit les valeurs à part, ce qui empêche
-    # les injections SQL.
     where = []
     params = {"offline": OFFLINE_AFTER_SECONDS}
     if floor_id:
@@ -172,7 +145,6 @@ def list_sensors(
     base = f"SELECT * FROM ({SENSOR_SELECT}"
     base += (" WHERE " + " AND ".join(where)) if where else ""
     base += ") AS x"
-    # L'état "maintenance" vient de l'état administratif, les autres du dernier message.
     if status == "maintenance":
         base += " WHERE x.admin_status = 'maintenance'"
     elif status:
@@ -198,12 +170,10 @@ def list_sensors(
         "total": total,
     }
 
-
 @app.get("/api/sensors/{sensor_id}")
 def get_sensor(sensor_id: int):
     with pool.connection() as conn:
         return get_sensor_or_404(conn, sensor_id)
-
 
 @app.post("/api/sensors", status_code=201)
 def create_sensor(body: SensorCreate):
@@ -222,10 +192,9 @@ def create_sensor(body: SensorCreate):
         save_thresholds(conn, new_id, body.thresholds)
         return get_sensor_or_404(conn, new_id)
 
-
 @app.patch("/api/sensors/{sensor_id}")
 def update_sensor(sensor_id: int, body: SensorUpdate):
-    changes = body.model_dump(exclude_unset=True)  # seulement les champs envoyés
+    changes = body.model_dump(exclude_unset=True)
     thresholds = changes.pop("thresholds", None)
     if not changes and thresholds is None:
         raise HTTPException(status_code=400, detail="Aucun champ à modifier")
@@ -241,8 +210,6 @@ def update_sensor(sensor_id: int, body: SensorUpdate):
             changes["type_id"] = type_id
             del changes["type_code"]
 
-        # Les noms de colonnes viennent du modèle Pydantic (liste fermée),
-        # les valeurs passent en paramètres.
         set_sql = "".join(f"{col} = %({col})s, " for col in changes)
         conn.execute(
             f"UPDATE sensor SET {set_sql}updated_at = now() WHERE id = %(id)s",
@@ -252,11 +219,8 @@ def update_sensor(sensor_id: int, body: SensorUpdate):
             save_thresholds(conn, sensor_id, body.thresholds)
         return get_sensor_or_404(conn, sensor_id)
 
-
 @app.delete("/api/sensors/{sensor_id}", status_code=204)
 def disable_sensor(sensor_id: int):
-    # On ne supprime pas la ligne (on perdrait le lien avec l'historique des mesures) :
-    # on passe le capteur en "désactivé".
     with pool.connection() as conn:
         get_sensor_or_404(conn, sensor_id)
         conn.execute(
@@ -264,9 +228,6 @@ def disable_sensor(sensor_id: int):
             [sensor_id],
         )
     return Response(status_code=204)
-
-
-# ---------- Listes pour les menus déroulants du site ----------
 
 @app.get("/api/floors")
 def list_floors():
@@ -276,7 +237,6 @@ def list_floors():
                FROM floor f JOIN building b ON b.id = f.building_id
                ORDER BY f.level_number"""
         ).fetchall()
-
 
 @app.get("/api/rooms")
 def list_rooms(floor_id: int | None = Query(None, gt=0)):
@@ -288,20 +248,15 @@ def list_rooms(floor_id: int | None = Query(None, gt=0)):
     with pool.connection() as conn:
         return conn.execute(sql + " ORDER BY room_code", params).fetchall()
 
-
 @app.get("/api/sensor-types")
 def list_sensor_types():
     with pool.connection() as conn:
         return conn.execute("SELECT id, code, label, unit FROM sensor_type ORDER BY code").fetchall()
 
-
 @app.get("/api/companies")
 def list_companies():
     with pool.connection() as conn:
         return conn.execute("SELECT id, name, contact_email, phone FROM company ORDER BY name").fetchall()
-
-
-# ---------- Indicateurs du tableau de bord ----------
 
 @app.get("/api/dashboard/summary")
 def dashboard_summary():

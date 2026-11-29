@@ -1,12 +1,8 @@
-// Page "Déclarer / modifier un capteur" : formulaire avec contrôles avant envoi.
-// Sans paramètre : création. Avec ?id=3 : modification du capteur 3.
-
 const message = document.getElementById("message");
 const formulaire = document.getElementById("formulaire");
 const idCapteur = new URLSearchParams(window.location.search).get("id");
 const modeModif = idCapteur !== null;
 
-// Grandeurs mesurées par chaque type de capteur (pour proposer les bons seuils)
 const GRANDEURS = {
   TEMP: [{ metric: "temperature", unite: "°C" }],
   HUM: [{ metric: "humidity", unite: "%" }],
@@ -19,8 +15,6 @@ const GRANDEURS = {
 };
 
 const FORMAT_ID = /^[A-Z0-9][A-Z0-9-]{2,49}$/;
-
-// ---------- Outils d'affichage des erreurs sous chaque champ ----------
 
 function erreurChamp(nom, texte) {
   const bloc = document.getElementById("c-" + nom);
@@ -45,8 +39,6 @@ function remplirSelect(select, elements, valeur, texte) {
   }
 }
 
-// ---------- Listes déroulantes alimentées par l'API ----------
-
 async function chargerListes() {
   const [types, etages, societes] = await Promise.all([
     api("/sensor-types"), api("/floors"), api("/companies"),
@@ -56,7 +48,6 @@ async function chargerListes() {
   remplirSelect(document.getElementById("company_id"), societes, (s) => s.id, (s) => s.name);
 }
 
-// Les salles proposées dépendent de l'étage choisi
 async function chargerSalles(etageId) {
   const select = document.getElementById("room_id");
   if (!etageId) {
@@ -70,7 +61,6 @@ async function chargerSalles(etageId) {
   select.disabled = false;
 }
 
-// Affiche une ligne min / max par grandeur du type choisi
 function afficherSeuils(typeCode, seuilsExistants = []) {
   const zone = document.getElementById("seuils");
   const grandeurs = GRANDEURS[typeCode];
@@ -89,10 +79,7 @@ function afficherSeuils(typeCode, seuilsExistants = []) {
   }).join("");
 }
 
-// ---------- Contrôles avant envoi (côté navigateur) ----------
-
 async function identifiantDejaPris(externalId) {
-  // On cherche l'identifiant exact dans le référentiel
   const r = await api(`/sensors?q=${encodeURIComponent(externalId)}&page_size=100`);
   return r.items.some((c) => c.external_id === externalId);
 }
@@ -139,10 +126,8 @@ async function verifier(donnees) {
   return ok;
 }
 
-// ---------- Envoi du formulaire ----------
-
 formulaire.addEventListener("submit", async (e) => {
-  e.preventDefault();               // on empêche le rechargement de la page
+  e.preventDefault();
   effacerErreurs();
   message.className = "message";
 
@@ -161,7 +146,7 @@ formulaire.addEventListener("submit", async (e) => {
   };
 
   const bouton = document.getElementById("btn-enregistrer");
-  bouton.disabled = true;           // évite un double envoi
+  bouton.disabled = true;
   try {
     if (!(await verifier(donnees))) {
       afficherMessage(message, "Le formulaire contient des erreurs, corrigez les champs en rouge.", "erreur");
@@ -169,14 +154,14 @@ formulaire.addEventListener("submit", async (e) => {
     }
     let capteur;
     if (modeModif) {
-      delete donnees.external_id;   // l'identifiant ne se modifie pas
+      delete donnees.external_id;
       capteur = await api(`/sensors/${idCapteur}`, { method: "PATCH", body: JSON.stringify(donnees) });
       sessionStorage.setItem("messageSucces", "Les modifications ont bien été enregistrées.");
     } else {
       capteur = await api("/sensors", { method: "POST", body: JSON.stringify(donnees) });
       sessionStorage.setItem("messageSucces", `Le capteur ${capteur.external_id} a bien été créé.`);
     }
-    window.location.href = `fiche.html?id=${capteur.id}`;   // on affiche la fiche du capteur
+    window.location.href = `fiche.html?id=${capteur.id}`;
   } catch (err) {
     if (err.status === 409) erreurChamp("external_id", err.message);
     afficherMessage(message, err.message, "erreur");
@@ -185,24 +170,19 @@ formulaire.addEventListener("submit", async (e) => {
   }
 });
 
-// ---------- Événements des listes ----------
-
 document.getElementById("floor").addEventListener("change", (e) =>
   chargerSalles(e.target.value).catch((err) => afficherMessage(message, err.message, "erreur"))
 );
 document.getElementById("type_code").addEventListener("change", (e) => afficherSeuils(e.target.value, lireSeuils()));
 document.getElementById("external_id").addEventListener("input", (e) => {
-  e.target.value = e.target.value.toUpperCase();   // on passe en majuscules en direct
+  e.target.value = e.target.value.toUpperCase();
 });
-
-// ---------- Démarrage ----------
 
 async function demarrer() {
   document.getElementById("installed_at").max = new Date().toISOString().slice(0, 10);
   await chargerListes();
 
   if (modeModif) {
-    // On pré-remplit le formulaire avec le capteur existant
     const c = await api(`/sensors/${idCapteur}`);
     document.getElementById("titre").textContent = `Modifier le capteur ${c.external_id}`;
     document.getElementById("titre-page").textContent = "Modifier un capteur";

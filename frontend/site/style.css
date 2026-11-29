@@ -1,5 +1,3 @@
-/* Style commun à toutes les pages du site Copernic */
-
 * { box-sizing: border-box; }
 
 body {
@@ -10,7 +8,6 @@ body {
   background: #f4f6f9;
 }
 
-/* ---------- Mise en page : barre latérale + contenu ---------- */
 body { display: flex; min-height: 100vh; }
 
 .sidebar {
@@ -48,7 +45,6 @@ body { display: flex; min-height: 100vh; }
 main { max-width: 1300px; margin: 24px auto; padding: 0 24px; }
 h2 { margin-top: 0; }
 
-/* Sur petit écran, la barre latérale passe en haut */
 @media (max-width: 800px) {
   body { flex-direction: column; }
   .sidebar { width: auto; flex-direction: row; align-items: center; flex-wrap: wrap; padding: 12px; }
@@ -57,7 +53,6 @@ h2 { margin-top: 0; }
   .sidebar-bas { display: none; }
 }
 
-/* ---------- Cartes d'indicateurs ---------- */
 .indicateurs {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
@@ -73,7 +68,6 @@ h2 { margin-top: 0; }
 .carte .valeur { font-size: 28px; font-weight: bold; }
 .carte .libelle { color: #6b7280; font-size: 13px; }
 
-/* ---------- Bloc blanc (filtres, tableau, formulaire) ---------- */
 .bloc {
   background: white;
   border-radius: 8px;
@@ -100,9 +94,7 @@ input, select {
 input:focus, select:focus { outline: 2px solid #3b82f6; border-color: #3b82f6; }
 input[readonly] { background: #f1f5f9; color: #6b7280; }
 
-/* ---------- Tableau ---------- */
-.tableau-defilant { overflow-x: auto; }   /* sur petit écran, le tableau défile */
-table { width: 100%; border-collapse: collapse; min-width: 900px; }
+.tableau-defilant { overflow-x: auto; }table { width: 100%; border-collapse: collapse; min-width: 900px; }
 th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #e5e7eb; }
 th { font-size: 13px; color: #6b7280; white-space: nowrap; }
 th.triable { cursor: pointer; }
@@ -119,7 +111,6 @@ tbody tr:hover { background: #f8fafc; }
   margin-top: 12px;
 }
 
-/* ---------- État de communication : pastille de couleur ---------- */
 .comm { white-space: nowrap; }
 .comm::before {
   content: "";
@@ -133,7 +124,6 @@ tbody tr:hover { background: #f8fafc; }
 .comm.offline::before { background: #dc2626; }
 .comm.unknown::before { background: #9ca3af; }
 
-/* ---------- État administratif : étiquette encadrée (pour ne pas confondre) ---------- */
 .admin {
   display: inline-block;
   padding: 2px 8px;
@@ -145,7 +135,6 @@ tbody tr:hover { background: #f8fafc; }
 .admin.maintenance { color: #b45309; border-color: #b45309; }
 .admin.disabled    { color: #6b7280; border-color: #9ca3af; text-decoration: line-through; }
 
-/* ---------- Boutons ---------- */
 button, .bouton {
   display: inline-block;
   padding: 9px 16px;
@@ -162,12 +151,10 @@ button:disabled { background: #9ca3af; cursor: not-allowed; }
 .bouton.secondaire, button.secondaire { background: #e5e7eb; color: #1f2937; }
 .bouton.danger, button.danger { background: #dc2626; }
 
-/* ---------- Messages ---------- */
 .message { padding: 12px 14px; border-radius: 6px; margin-bottom: 16px; display: none; }
 .message.succes { display: block; background: #dcfce7; color: #166534; }
 .message.erreur { display: block; background: #fee2e2; color: #991b1b; }
 
-/* ---------- Formulaire ---------- */
 .grille-formulaire {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -180,12 +167,10 @@ button:disabled { background: #9ca3af; cursor: not-allowed; }
 .seuil { display: grid; grid-template-columns: 140px 1fr 1fr; gap: 10px; align-items: end; margin-bottom: 8px; }
 .actions { display: flex; gap: 10px; margin-top: 20px; }
 
-/* ---------- Fiche détaillée ---------- */
 .fiche { display: grid; grid-template-columns: 220px 1fr; gap: 10px 20px; }
 .fiche dt { color: #6b7280; }
 .fiche dd { margin: 0; }
 
-/* ---------- Tableau de bord (widgets) ---------- */
 .grille-widgets {
   display: grid;
   grid-template-columns: repeat(12, 1fr);
@@ -213,7 +198,6 @@ button:disabled { background: #9ca3af; cursor: not-allowed; }
   .widget, .widget.moyen { grid-column: span 12; }
 }
 
-/* Tuiles d'indicateurs avec icône */
 .tuiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; margin-bottom: 16px; }
 .tuile { background: white; border-radius: 12px; padding: 18px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); display: flex; align-items: center; gap: 14px; }
 .tuile .icone { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
@@ -226,7 +210,6 @@ button:disabled { background: #9ca3af; cursor: not-allowed; }
 .orange { background: #ffedd5; color: #c2410c; }
 .gris   { background: #f1f5f9; color: #475569; }
 
-/* Anneau (donut) dessiné en CSS */
 .anneau-zone { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
 .anneau {
   width: 150px; height: 150px; border-radius: 50%;
@@ -244,13 +227,11 @@ button:disabled { background: #9ca3af; cursor: not-allowed; }
 .legende .carre { width: 12px; height: 12px; border-radius: 3px; }
 .legende .nb { margin-left: auto; font-weight: bold; padding-left: 16px; }
 
-/* Barres horizontales */
 .barre-ligne { display: grid; grid-template-columns: 150px 1fr 30px; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 14px; }
 .barre-fond { background: #f1f5f9; border-radius: 6px; height: 14px; overflow: hidden; }
 .barre { height: 100%; border-radius: 6px; background: #2563eb; transition: width 0.4s; }
 .barre-ligne .nb { text-align: right; font-weight: bold; }
 
-/* Plan du bâtiment */
 .etage-ligne { display: grid; grid-template-columns: 90px 1fr; gap: 12px; margin-bottom: 12px; align-items: stretch; }
 .etage-nom {
   background: #1e2a3a; color: white; border-radius: 8px;
@@ -275,7 +256,6 @@ button:disabled { background: #9ca3af; cursor: not-allowed; }
 .point.disabled { background: #e5e7eb; }
 .salle .aucun { font-size: 12px; color: #9ca3af; }
 
-/* Listes simples dans les widgets */
 .liste-widget { list-style: none; padding: 0; margin: 0; }
 .liste-widget li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
 .liste-widget li:last-child { border-bottom: none; }

@@ -1,4 +1,3 @@
-# Les tableaux de bord du dossier /etc/grafana/dashboards sont chargés automatiquement
 apiVersion: 1
 providers:
   - name: copernic

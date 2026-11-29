@@ -1,6 +1,4 @@
 #!/bin/sh
-# Crée le fichier des mots de passe à partir des variables du .env,
-# puis lance le broker. Les mots de passe sont stockés hachés, jamais en clair.
 set -e
 mkdir -p /mosquitto/passwd
 rm -f /mosquitto/passwd/passwd

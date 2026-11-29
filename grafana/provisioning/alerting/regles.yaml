@@ -1,5 +1,3 @@
-# Règles d'alerte créées automatiquement (simulation pédagogique,
-# ce n'est pas un vrai dispositif de sécurité incendie)
 apiVersion: 1
 groups:
   - orgId: 1

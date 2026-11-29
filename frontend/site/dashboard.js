@@ -1,9 +1,5 @@
-// Page "Tableau de bord" : vue d'ensemble du parc sous forme de widgets.
-// Tout est calculé à partir de l'API, et rafraîchi toutes les 30 secondes.
-
 const message = document.getElementById("message");
 
-// Couleurs et libellés des états, communs à l'anneau et au plan
 const ETATS = [
   { cle: "online", libelle: "En ligne", couleur: "#16a34a" },
   { cle: "offline", libelle: "Hors ligne", couleur: "#dc2626" },
@@ -12,15 +8,11 @@ const ETATS = [
   { cle: "disabled", libelle: "Désactivé", couleur: "#e5e7eb" },
 ];
 
-// Un seul état "visuel" par capteur : l'état administratif passe en premier
-// (un capteur en maintenance ou désactivé n'est pas compté comme hors ligne).
 function etatVisuel(c) {
   if (c.admin_status === "disabled") return "disabled";
   if (c.admin_status === "maintenance") return "maintenance";
   return c.communication_status;
 }
-
-// ---------- Tuiles ----------
 
 function afficherTuiles(r) {
   document.getElementById("ind-total").textContent = r.total;
@@ -29,10 +21,6 @@ function afficherTuiles(r) {
   document.getElementById("ind-offline").textContent = r.offline;
   document.getElementById("ind-maintenance").textContent = r.maintenance;
 }
-
-// ---------- Anneau des états ----------
-// L'anneau est un cercle colorié avec "conic-gradient" : chaque état occupe
-// une part proportionnelle à son nombre de capteurs.
 
 function afficherAnneau(capteurs) {
   const comptes = {};
@@ -57,8 +45,6 @@ function afficherAnneau(capteurs) {
   `).join("");
 }
 
-// ---------- Barres ----------
-
 function afficherBarres(idZone, comptes, libelles) {
   const max = Math.max(1, ...Object.values(comptes));
   const zone = document.getElementById(idZone);
@@ -73,10 +59,6 @@ function afficherBarres(idZone, comptes, libelles) {
       </div>`;
   }).join("");
 }
-
-// ---------- Plan du bâtiment ----------
-// Un étage par ligne (le plus haut en premier, comme un vrai bâtiment),
-// une case par salle, et un point de couleur par capteur.
 
 function afficherPlan(etages, salles, capteurs) {
   const parEtageHautEnBas = [...etages].sort((a, b) => b.level_number - a.level_number);
@@ -106,10 +88,7 @@ function afficherPlan(etages, salles, capteurs) {
   }).join("");
 }
 
-// ---------- Listes ----------
-
 function afficherSurveillance(capteurs) {
-  // Capteurs actifs hors ligne en premier, puis ceux en maintenance
   const aSurveiller = [
     ...capteurs.filter((c) => c.admin_status === "active" && c.communication_status === "offline"),
     ...capteurs.filter((c) => c.admin_status === "maintenance"),
@@ -135,10 +114,7 @@ function afficherDerniers(capteurs) {
     </li>`).join("");
 }
 
-// ---------- Chargement ----------
-
 async function charger() {
-  // On demande tout en même temps à l'API
   const [resume, etages, salles, types, resultat] = await Promise.all([
     api("/dashboard/summary"),
     api("/floors"),
@@ -160,7 +136,7 @@ async function charger() {
 
   document.getElementById("maj").textContent =
     "Mis à jour à " + new Date().toLocaleTimeString("fr-FR");
-  message.className = "message";   // efface une éventuelle erreur précédente
+  message.className = "message";
 }
 
 async function essayer() {

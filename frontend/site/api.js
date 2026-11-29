@@ -1,7 +1,3 @@
-// Outils communs à toutes les pages : appel de l'API, messages d'erreur, libellés.
-
-// Envoie une requête à l'API et renvoie la réponse en JSON.
-// En cas de problème, on lance une erreur avec un message compréhensible.
 async function api(chemin, options = {}) {
   let reponse;
   try {
@@ -10,7 +6,6 @@ async function api(chemin, options = {}) {
       ...options,
     });
   } catch (e) {
-    // fetch échoue quand le serveur ne répond pas du tout (réseau coupé, conteneur arrêté)
     throw new Error("Impossible de joindre le serveur. Vérifiez votre connexion puis réessayez.");
   }
 
@@ -21,7 +16,7 @@ async function api(chemin, options = {}) {
     throw new Error("Vous n'avez pas les droits pour faire cette action.");
   }
   if (reponse.status === 204) {
-    return null; // succès sans contenu (désactivation)
+    return null;
   }
 
   const donnees = await reponse.json().catch(() => null);
@@ -34,7 +29,6 @@ async function api(chemin, options = {}) {
   return donnees;
 }
 
-// Traduit les erreurs renvoyées par l'API en phrases lisibles.
 function messageErreur(donnees, status) {
   if (donnees && typeof donnees.detail === "string") {
     return donnees.detail;
@@ -70,14 +64,12 @@ function traduire(e) {
   return traductions[e.type] || e.msg.replace("Value error, ", "");
 }
 
-// Affiche un message vert (succès) ou rouge (erreur) dans un bloc de la page.
 function afficherMessage(element, texte, type) {
   element.textContent = texte;
   element.className = "message " + type;
   element.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
-// Libellés en français pour les états
 const LIBELLES_COMM = { online: "En ligne", offline: "Hors ligne", unknown: "Inconnu" };
 const LIBELLES_ADMIN = { active: "Actif", maintenance: "Maintenance", disabled: "Désactivé" };
 
@@ -89,14 +81,12 @@ function badgeAdmin(etat) {
   return `<span class="admin ${etat}">${LIBELLES_ADMIN[etat] || etat}</span>`;
 }
 
-// Date lisible en français, ou un tiret s'il n'y en a pas
 function formatDate(valeur, avecHeure = true) {
   if (!valeur) return "-";
   const d = new Date(valeur);
   return avecHeure ? d.toLocaleString("fr-FR") : d.toLocaleDateString("fr-FR");
 }
 
-// Protège l'affichage : un nom contenant du HTML s'affiche comme du texte
 function echapper(texte) {
   const div = document.createElement("div");
   div.textContent = texte ?? "";

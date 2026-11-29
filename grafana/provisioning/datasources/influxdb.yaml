@@ -1,4 +1,3 @@
-# Source de données créée automatiquement au démarrage de Grafana
 apiVersion: 1
 datasources:
   - name: InfluxDB Copernic

@@ -1,11 +1,3 @@
-# Service d'ingestion : MQTT -> contrôles -> InfluxDB (+ statut dans PostgreSQL).
-#
-# Le service tourne en continu :
-#   - il s'abonne aux topics copernic/+/+/+/+/telemetry, status et event ;
-#   - il vérifie chaque message (voir validation.py) ;
-#   - il écrit les mesures valides dans InfluxDB avec l'horodatage d'origine ;
-#   - il met à jour last_seen et le statut de communication dans PostgreSQL ;
-#   - il passe "hors ligne" les capteurs silencieux depuis plus de OFFLINE_AFTER_SECONDS.
 import logging
 import os
 import threading
@@ -21,7 +13,6 @@ from .validation import MessageInvalide, verifier
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("ingestion")
 
-# ---------- Réglages (viennent du docker-compose.yml / .env) ----------
 MQTT_HOST = os.environ.get("MQTT_HOST", "mosquitto")
 MQTT_PORT = int(os.environ.get("MQTT_PORT", "1883"))
 MQTT_USER = os.environ.get("MQTT_USER", "ingestion")
@@ -32,21 +23,17 @@ INFLUX_TOKEN = os.environ["INFLUX_TOKEN"]
 INFLUX_ORG = os.environ.get("INFLUX_ORG", "copernic")
 INFLUX_BUCKET = os.environ.get("INFLUX_BUCKET", "mesures")
 OFFLINE_AFTER = int(os.environ.get("OFFLINE_AFTER_SECONDS", "60"))
-REFERENTIEL_REFRESH = 20  # secondes entre deux relectures du référentiel
+REFERENTIEL_REFRESH = 20
 
 TOPICS = [("copernic/+/+/+/+/telemetry", 1), ("copernic/+/+/+/+/status", 1), ("copernic/+/+/+/+/event", 1)]
 
 stats = {"acceptes": 0, "rejetes": 0}
 
-
-# ---------- PostgreSQL ----------
-
 class Base:
-    """Connexion PostgreSQL qui se reconnecte toute seule si elle est coupée."""
 
     def __init__(self):
         self.conn = None
-        self.verrou = threading.Lock()  # deux fils (MQTT et surveillance) partagent la connexion
+        self.verrou = threading.Lock()
 
     def executer(self, sql, params=None, lire=False):
         with self.verrou:
@@ -62,14 +49,11 @@ class Base:
                     time.sleep(2)
             raise RuntimeError("PostgreSQL injoignable")
 
-
 base = Base()
-referentiel = {}          # sensor_id -> infos du capteur (cache local)
+referentiel = {}
 referentiel_date = 0.0
 
-
 def charger_referentiel(force=False):
-    """Recharge la liste des capteurs depuis PostgreSQL (au plus toutes les 20 s)."""
     global referentiel, referentiel_date
     if not force and time.time() - referentiel_date < REFERENTIEL_REFRESH:
         return
@@ -88,9 +72,7 @@ def charger_referentiel(force=False):
     }
     referentiel_date = time.time()
 
-
 def changer_statut(sensor_id, statut, source):
-    """Passe le statut de communication d'un capteur et garde une trace du changement."""
     lignes = base.executer(
         """UPDATE sensor SET communication_status = %s
            WHERE external_id = %s AND communication_status <> %s
@@ -105,27 +87,19 @@ def changer_statut(sensor_id, statut, source):
         )
         log.info("STATUT %s -> %s (%s)", sensor_id, statut, source)
 
-
 def marquer_vu(sensor_id, date):
-    # On ne touche jamais à admin_status : un capteur désactivé ne se réactive pas tout seul.
     base.executer(
         "UPDATE sensor SET last_seen = %s WHERE external_id = %s AND (last_seen IS NULL OR last_seen < %s)",
         [date, sensor_id, date],
     )
     changer_statut(sensor_id, "online", "ingestion")
 
-
-# ---------- InfluxDB ----------
-
 influx = InfluxDBClient(url=INFLUX_URL, token=INFLUX_TOKEN, org=INFLUX_ORG)
-# Écriture par petits paquets, avec nouvelles tentatives automatiques si InfluxDB ne répond pas
 ecriture = influx.write_api(write_options=WriteOptions(
     batch_size=50, flush_interval=1000, retry_interval=5000, max_retries=10, max_retry_delay=60000,
 ))
 
-
 def point_capteur(nom_mesure, r):
-    """Point InfluxDB avec les tags communs : bâtiment, étage, salle, capteur, type."""
     c = r["capteur"]
     return (Point(nom_mesure)
             .tag("building", c["building"])
@@ -134,7 +108,6 @@ def point_capteur(nom_mesure, r):
             .tag("sensor_id", r["sensor_id"])
             .tag("sensor_type", c["type"])
             .time(r["timestamp"]))
-
 
 def enregistrer(r):
     if r["kind"] == "telemetry":
@@ -162,29 +135,22 @@ def enregistrer(r):
         marquer_vu(r["sensor_id"], r["timestamp"])
         log.info("OK event %s %s", r["sensor_id"], r["event"])
 
-
 def journaliser_rejet(topic, erreur):
     stats["rejetes"] += 1
     log.warning("REJET %s : %s", topic, erreur.detail)
-    # On garde aussi une trace dans InfluxDB pour l'afficher dans Grafana
     p = (Point("ingestion_rejected").tag("reason", erreur.code)
          .field("count", 1).time(datetime.now(timezone.utc)))
     ecriture.write(bucket=INFLUX_BUCKET, record=p)
-
-
-# ---------- MQTT ----------
 
 def on_connect(client, userdata, flags, reason_code, properties):
     if reason_code.is_failure:
         log.error("Connexion MQTT refusée : %s", reason_code)
         return
     log.info("Connecté à Mosquitto (%s:%s), abonnement aux topics copernic/...", MQTT_HOST, MQTT_PORT)
-    client.subscribe(TOPICS)   # on se réabonne à chaque reconnexion
-
+    client.subscribe(TOPICS)
 
 def on_disconnect(client, userdata, flags, reason_code, properties):
     log.warning("Déconnecté de Mosquitto (%s), reconnexion automatique...", reason_code)
-
 
 def on_message(client, userdata, msg):
     try:
@@ -193,16 +159,12 @@ def on_message(client, userdata, msg):
         enregistrer(resultat)
         stats["acceptes"] += 1
     except MessageInvalide as e:
-        # Un capteur créé il y a quelques secondes n'est peut-être pas encore dans le cache
         if e.code == "capteur_inconnu" and time.time() - referentiel_date > 2:
             charger_referentiel(force=True)
             return on_message(client, userdata, msg)
         journaliser_rejet(msg.topic, e)
     except Exception:
         log.exception("Erreur inattendue sur %s", msg.topic)
-
-
-# ---------- Surveillance des capteurs silencieux ----------
 
 def surveiller_silences():
     while True:
@@ -220,7 +182,6 @@ def surveiller_silences():
             log.info("Bilan : %s messages acceptés, %s rejetés", stats["acceptes"], stats["rejetes"])
         except Exception:
             log.exception("Erreur pendant la surveillance des capteurs")
-
 
 def main():
     log.info("Démarrage du service d'ingestion")
@@ -249,8 +210,7 @@ def main():
         except OSError as e:
             log.warning("Mosquitto pas encore joignable (%s), nouvel essai dans 3 s", e)
             time.sleep(3)
-    client.loop_forever(retry_first_connection=True)   # gère aussi les reconnexions
-
+    client.loop_forever(retry_first_connection=True)
 
 if __name__ == "__main__":
     main()

@@ -4,7 +4,6 @@ CREATE TABLE building (
     name    VARCHAR(100) NOT NULL,
     address TEXT
 );
-
 CREATE TABLE floor (
     id           BIGSERIAL PRIMARY KEY,
     building_id  BIGINT NOT NULL REFERENCES building(id),
@@ -14,7 +13,6 @@ CREATE TABLE floor (
     UNIQUE (building_id, level_number),
     UNIQUE (building_id, code)
 );
-
 CREATE TABLE room (
     id          BIGSERIAL PRIMARY KEY,
     floor_id    BIGINT NOT NULL REFERENCES floor(id),
@@ -23,7 +21,6 @@ CREATE TABLE room (
     description TEXT,
     UNIQUE (floor_id, room_code)
 );
-
 CREATE TABLE sensor_type (
     id          BIGSERIAL PRIMARY KEY,
     code        VARCHAR(20)  NOT NULL UNIQUE,
@@ -31,14 +28,12 @@ CREATE TABLE sensor_type (
     unit        VARCHAR(20),
     description TEXT
 );
-
 CREATE TABLE company (
     id            BIGSERIAL PRIMARY KEY,
     name          VARCHAR(100) NOT NULL UNIQUE,
     contact_email VARCHAR(150),
     phone         VARCHAR(30)
 );
-
 CREATE TABLE sensor (
     id                   BIGSERIAL PRIMARY KEY,
     external_id          VARCHAR(50)  NOT NULL UNIQUE,
@@ -57,7 +52,6 @@ CREATE TABLE sensor (
     created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at           TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
 CREATE TABLE sensor_threshold (
     id        BIGSERIAL PRIMARY KEY,
     sensor_id BIGINT NOT NULL REFERENCES sensor(id),
@@ -67,7 +61,6 @@ CREATE TABLE sensor_threshold (
     UNIQUE (sensor_id, metric),
     CHECK (min_value IS NULL OR max_value IS NULL OR min_value < max_value)
 );
-
 CREATE TABLE sensor_status_event (
     id          BIGSERIAL PRIMARY KEY,
     sensor_id   BIGINT NOT NULL REFERENCES sensor(id),
@@ -75,7 +68,6 @@ CREATE TABLE sensor_status_event (
     observed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     source      VARCHAR(50)
 );
-
 CREATE TABLE app_user (
     id            BIGSERIAL PRIMARY KEY,
     email         VARCHAR(150) NOT NULL UNIQUE,
@@ -83,7 +75,6 @@ CREATE TABLE app_user (
     role          VARCHAR(20) NOT NULL DEFAULT 'viewer' CHECK (role IN ('admin', 'viewer')),
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
 CREATE INDEX idx_sensor_room    ON sensor(room_id);
 CREATE INDEX idx_sensor_type    ON sensor(type_id);
 CREATE INDEX idx_sensor_company ON sensor(company_id);
