@@ -34,6 +34,8 @@ async function chargerFiche() {
     ligne("Modifié le", formatDate(c.updated_at));
 
   document.getElementById("btn-modifier").href = `capteur.html?id=${c.id}`;
+  document.getElementById("btn-grafana").href =
+    `/grafana/d/copernic-mesures?var-capteur=${encodeURIComponent(c.external_id)}`;
   const desactive = c.admin_status === "disabled";
   document.getElementById("btn-desactiver").style.display = desactive ? "none" : "inline-block";
   document.getElementById("btn-reactiver").style.display = desactive ? "inline-block" : "none";

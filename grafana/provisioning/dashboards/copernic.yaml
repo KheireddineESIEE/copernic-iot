@@ -1,0 +1,10 @@
+# Les tableaux de bord du dossier /etc/grafana/dashboards sont chargés automatiquement
+apiVersion: 1
+providers:
+  - name: copernic
+    folder: Copernic
+    type: file
+    disableDeletion: true
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/dashboards

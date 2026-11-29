@@ -1,0 +1,86 @@
+# Règles d'alerte créées automatiquement (simulation pédagogique,
+# ce n'est pas un vrai dispositif de sécurité incendie)
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: alertes-copernic
+    folder: Copernic
+    interval: 30s
+    rules:
+      - uid: alerte-fumee
+        title: Fumée détectée (simulation)
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 120, to: 0 }
+            datasourceUid: influx-copernic
+            model:
+              refId: A
+              query: |
+                from(bucket: "mesures")
+                  |> range(start: -2m)
+                  |> filter(fn: (r) => r._measurement == "sensor_measurement" and r._field == "smoke_detected")
+                  |> toFloat()
+                  |> aggregateWindow(every: 30s, fn: max, createEmpty: false)
+                  |> aggregateWindow(every: 30s, fn: max, createEmpty: false)
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: max
+              settings: { mode: dropNN }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: "Alarme fumée simulée sur {{ $labels.sensor_id }} (salle {{ $labels.room }})"
+        labels:
+          severite: critique
+
+      - uid: alerte-temperature
+        title: Température trop élevée (plus de 28 °C)
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 180, to: 0 }
+            datasourceUid: influx-copernic
+            model:
+              refId: A
+              query: |
+                from(bucket: "mesures")
+                  |> range(start: -3m)
+                  |> filter(fn: (r) => r._measurement == "sensor_measurement" and r._field == "temperature")
+                  |> aggregateWindow(every: 1m, fn: mean, createEmpty: false)
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings: { mode: dropNN }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [28] }
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        annotations:
+          summary: "Température de {{ $labels.sensor_id }} (salle {{ $labels.room }}) au-dessus de 28 °C"
+        labels:
+          severite: avertissement

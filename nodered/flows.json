@@ -1,0 +1,977 @@
+[
+  {
+    "id": "tab-copernic",
+    "type": "tab",
+    "label": "Simulateur Copernic",
+    "disabled": false,
+    "info": "Simule tous les capteurs déclarés dans le référentiel (API) et publie leurs messages JSON sur Mosquitto.\n\nTopics : copernic/{bâtiment}/{étage}/{salle}/{capteur}/telemetry|status|event"
+  },
+  {
+    "id": "c1",
+    "type": "comment",
+    "z": "tab-copernic",
+    "name": "1. Lire le parc de capteurs dans l'API (toutes les 30 s)",
+    "info": "",
+    "x": 230,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "i-parc",
+    "type": "inject",
+    "z": "tab-copernic",
+    "name": "Toutes les 30 s",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "30",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "3",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 130,
+    "y": 80,
+    "wires": [
+      [
+        "http-parc"
+      ]
+    ]
+  },
+  {
+    "id": "http-parc",
+    "type": "http request",
+    "z": "tab-copernic",
+    "name": "GET /api/sensors",
+    "method": "GET",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "http://backend-api:8000/api/sensors?page_size=100",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 330,
+    "y": 80,
+    "wires": [
+      [
+        "f-parc"
+      ]
+    ]
+  },
+  {
+    "id": "f-parc",
+    "type": "function",
+    "z": "tab-copernic",
+    "name": "Mémoriser le parc",
+    "func": "// Garde en mémoire la liste des capteurs à simuler (tous sauf les désactivés).\n// Ainsi, un capteur créé dans le site web est simulé automatiquement 30 s plus tard.\nif (msg.statusCode !== 200 || !msg.payload || !Array.isArray(msg.payload.items)) {\n    node.status({fill: \"red\", shape: \"ring\", text: \"API injoignable (\" + msg.statusCode + \")\"});\n    return null;\n}\nconst capteurs = msg.payload.items\n    .filter(c => c.admin_status !== \"disabled\")\n    .map(c => ({external_id: c.external_id, type: c.type.code, floor: c.floor, room: c.room}));\nflow.set(\"capteurs\", capteurs);\nnode.status({fill: \"green\", shape: \"dot\", text: capteurs.length + \" capteurs simulés\"});\nreturn null;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 540,
+    "y": 80,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "c2",
+    "type": "comment",
+    "z": "tab-copernic",
+    "name": "2. Simuler les capteurs et publier sur MQTT (toutes les 5 s)",
+    "info": "",
+    "x": 240,
+    "y": 140,
+    "wires": []
+  },
+  {
+    "id": "i-horloge",
+    "type": "inject",
+    "z": "tab-copernic",
+    "name": "Toutes les 5 s",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "5",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "6",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 130,
+    "y": 180,
+    "wires": [
+      [
+        "f-simu"
+      ]
+    ]
+  },
+  {
+    "id": "f-simu",
+    "type": "function",
+    "z": "tab-copernic",
+    "name": "Simuler les capteurs",
+    "func": "// Toutes les 5 s : chaque capteur publie une mesure si son intervalle est écoulé.\n// Les valeurs évoluent doucement autour d'une valeur cible, comme un vrai capteur.\nconst capteurs = flow.get(\"capteurs\") || [];\nconst etat = flow.get(\"etat\") || {};\nconst panne = flow.get(\"panne\") || [];\nconst alarmeFumee = flow.get(\"alarmeFumee\") || 0;       // date de fin de l'alarme simulée\nconst surchauffe = flow.get(\"surchauffe\") || 0;         // date de fin de la surchauffe simulée\nconst maintenant = Date.now();\nconst INTERVALLE = {TEMP: 10, HUM: 15, CO2: 10, ENV: 10, PRESENCE: 5, SMOKE: 15};  // secondes\n\nfunction horodatage() {\n    return new Date().toISOString().replace(/\\.\\d{3}Z$/, \"Z\");\n}\nfunction topic(c, genre) {\n    return \"copernic/COP/\" + c.floor + \"/\" + c.room + \"/\" + c.external_id + \"/\" + genre;\n}\nfunction entete(c, genre) {\n    return {schema_version: 1, message_type: genre, sensor_id: c.external_id,\n            sensor_type: c.type, timestamp: horodatage(), state: \"online\"};\n}\n// Fait évoluer une valeur vers une cible, avec un peu de bruit\nfunction evoluer(valeur, cible, bruit, min, max) {\n    valeur = valeur + (cible - valeur) * 0.1 + (Math.random() - 0.5) * bruit;\n    return Math.round(Math.min(max, Math.max(min, valeur)) * 10) / 10;\n}\n\nconst sorties = [];\nfor (const c of capteurs) {\n    if (panne.includes(c.external_id)) continue;   // capteur \"en panne\" : il ne dit plus rien\n    const e = etat[c.external_id] || (etat[c.external_id] = {\n        sequence: 0, dernier: 0, dernierStatut: 0,\n        temperature: 20 + Math.random() * 2, humidity: 40 + Math.random() * 10,\n        co2: 450 + Math.random() * 150, presence: false\n    });\n\n    // Message de statut \"online\" toutes les 60 s (gardé par le broker grâce à retain)\n    if (maintenant - e.dernierStatut >= 60000) {\n        e.dernierStatut = maintenant;\n        sorties.push({topic: topic(c, \"status\"), payload: entete(c, \"status\"), qos: 1, retain: true});\n    }\n\n    if (maintenant - e.dernier < (INTERVALLE[c.type] || 10) * 1000) continue;\n    e.dernier = maintenant;\n    e.sequence += 1;\n\n    const m = entete(c, \"telemetry\");\n    const cibleTemp = maintenant < surchauffe ? 31 : 21 + 1.5 * Math.sin(maintenant / 600000);\n    if (c.type === \"TEMP\") {\n        e.temperature = evoluer(e.temperature, cibleTemp, 0.3, -40, 85);\n        m.data = {temperature: e.temperature}; m.unit = \"degC\";\n    } else if (c.type === \"HUM\") {\n        e.humidity = evoluer(e.humidity, 45, 1.5, 0, 100);\n        m.data = {humidity: e.humidity}; m.unit = \"%\";\n    } else if (c.type === \"CO2\") {\n        e.co2 = Math.round(evoluer(e.co2, 650, 40, 0, 10000));\n        m.data = {co2: e.co2}; m.unit = \"ppm\";\n    } else if (c.type === \"ENV\") {\n        e.temperature = evoluer(e.temperature, cibleTemp, 0.3, -40, 85);\n        e.humidity = evoluer(e.humidity, 48, 1.5, 0, 100);\n        e.co2 = Math.round(evoluer(e.co2, 800, 60, 0, 10000));\n        m.data = {temperature: e.temperature, humidity: e.humidity, co2: e.co2};\n        m.units = {temperature: \"degC\", humidity: \"%\", co2: \"ppm\"};\n    } else if (c.type === \"PRESENCE\") {\n        const avant = e.presence;\n        if (Math.random() < 0.15) e.presence = !e.presence;   // quelqu'un entre ou sort\n        m.data = {presence: e.presence};\n        if (e.presence && !avant) {\n            const ev = entete(c, \"event\"); ev.event = \"presence_detected\";\n            sorties.push({topic: topic(c, \"event\"), payload: ev, qos: 1});\n        }\n    } else if (c.type === \"SMOKE\") {\n        m.data = {smoke_detected: maintenant < alarmeFumee};\n    } else {\n        continue;\n    }\n    m.sequence = e.sequence;\n    sorties.push({topic: topic(c, \"telemetry\"), payload: m, qos: 1});\n}\nflow.set(\"etat\", etat);\nnode.status({fill: \"blue\", shape: \"dot\", text: sorties.length + \" messages à \" + new Date().toLocaleTimeString(\"fr-FR\")});\nreturn [sorties];",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 340,
+    "y": 180,
+    "wires": [
+      [
+        "mqtt-out",
+        "dbg",
+        "f-affichage"
+      ]
+    ]
+  },
+  {
+    "id": "c3",
+    "type": "comment",
+    "z": "tab-copernic",
+    "name": "3. Déclenchements manuels pour la démonstration (cliquer sur le bouton à gauche)",
+    "info": "",
+    "x": 290,
+    "y": 260,
+    "wires": []
+  },
+  {
+    "id": "i-fumee",
+    "type": "inject",
+    "z": "tab-copernic",
+    "name": "Alarme fumée (60 s)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 150,
+    "y": 300,
+    "wires": [
+      [
+        "f-fumee"
+      ]
+    ]
+  },
+  {
+    "id": "f-fumee",
+    "type": "function",
+    "z": "tab-copernic",
+    "name": "Déclencher alarme fumée",
+    "func": "// Déclenche une alarme fumée simulée pendant 60 s sur tous les capteurs de fumée.\n// (Simulation pédagogique, pas un vrai dispositif de sécurité incendie.)\nflow.set(\"alarmeFumee\", Date.now() + 60000);\nconst capteurs = (flow.get(\"capteurs\") || []).filter(c => c.type === \"SMOKE\");\nconst sorties = capteurs.map(c => ({\n    topic: \"copernic/COP/\" + c.floor + \"/\" + c.room + \"/\" + c.external_id + \"/event\",\n    qos: 1,\n    payload: {schema_version: 1, message_type: \"event\", sensor_id: c.external_id, sensor_type: \"SMOKE\",\n              timestamp: new Date().toISOString().replace(/\\.\\d{3}Z$/, \"Z\"), state: \"online\",\n              event: \"smoke_alarm\"}\n}));\nnode.status({fill: \"red\", shape: \"dot\", text: \"Alarme jusqu'à \" + new Date(Date.now() + 60000).toLocaleTimeString(\"fr-FR\")});\nreturn [sorties];",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 380,
+    "y": 300,
+    "wires": [
+      [
+        "mqtt-out"
+      ]
+    ]
+  },
+  {
+    "id": "i-presence",
+    "type": "inject",
+    "z": "tab-copernic",
+    "name": "Présence détectée",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 150,
+    "y": 340,
+    "wires": [
+      [
+        "f-presence"
+      ]
+    ]
+  },
+  {
+    "id": "f-presence",
+    "type": "function",
+    "z": "tab-copernic",
+    "name": "Déclencher présence",
+    "func": "// Simule le passage d'une personne devant tous les capteurs de présence.\nconst capteurs = (flow.get(\"capteurs\") || []).filter(c => c.type === \"PRESENCE\");\nconst etat = flow.get(\"etat\") || {};\nconst sorties = [];\nfor (const c of capteurs) {\n    if (etat[c.external_id]) etat[c.external_id].presence = true;\n    const base = {schema_version: 1, sensor_id: c.external_id, sensor_type: \"PRESENCE\",\n                  timestamp: new Date().toISOString().replace(/\\.\\d{3}Z$/, \"Z\"), state: \"online\"};\n    const prefixe = \"copernic/COP/\" + c.floor + \"/\" + c.room + \"/\" + c.external_id;\n    sorties.push({topic: prefixe + \"/event\", qos: 1, payload: {...base, message_type: \"event\", event: \"presence_detected\"}});\n    sorties.push({topic: prefixe + \"/telemetry\", qos: 1, payload: {...base, message_type: \"telemetry\", data: {presence: true}}});\n}\nflow.set(\"etat\", etat);\nnode.status({fill: \"green\", shape: \"dot\", text: \"Présence envoyée à \" + new Date().toLocaleTimeString(\"fr-FR\")});\nreturn [sorties];",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 380,
+    "y": 340,
+    "wires": [
+      [
+        "mqtt-out"
+      ]
+    ]
+  },
+  {
+    "id": "i-chaud",
+    "type": "inject",
+    "z": "tab-copernic",
+    "name": "Surchauffe (3 min)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 150,
+    "y": 380,
+    "wires": [
+      [
+        "f-chaud"
+      ]
+    ]
+  },
+  {
+    "id": "f-chaud",
+    "type": "function",
+    "z": "tab-copernic",
+    "name": "Monter la température",
+    "func": "// Fait monter la température vers 31 °C pendant 3 minutes (pour tester l'alerte Grafana).\nflow.set(\"surchauffe\", Date.now() + 180000);\nnode.status({fill: \"red\", shape: \"dot\", text: \"Surchauffe jusqu'à \" + new Date(Date.now() + 180000).toLocaleTimeString(\"fr-FR\")});\nreturn null;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 380,
+    "y": 380,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "i-panne",
+    "type": "inject",
+    "z": "tab-copernic",
+    "name": "Panne capteur humidité (marche/arrêt)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 190,
+    "y": 420,
+    "wires": [
+      [
+        "f-panne"
+      ]
+    ]
+  },
+  {
+    "id": "f-panne",
+    "type": "function",
+    "z": "tab-copernic",
+    "name": "Couper / rétablir le capteur",
+    "func": "// Met en panne (ou répare) un capteur : en panne, il n'envoie plus rien.\n// Après 60 s de silence, l'ingestion le passe \"hors ligne\".\n// On prend le premier capteur d'humidité du parc (COP-HUM-001 dans les données de démo).\nconst cible = (flow.get(\"capteurs\") || []).find(c => c.type === \"HUM\");\nif (!cible) { node.status({fill: \"grey\", text: \"Aucun capteur d'humidité\"}); return null; }\nlet panne = flow.get(\"panne\") || [];\nif (panne.includes(cible.external_id)) {\n    panne = panne.filter(id => id !== cible.external_id);\n    node.status({fill: \"green\", shape: \"dot\", text: cible.external_id + \" réparé\"});\n} else {\n    panne.push(cible.external_id);\n    node.status({fill: \"red\", shape: \"ring\", text: cible.external_id + \" en panne\"});\n}\nflow.set(\"panne\", panne);\nreturn null;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 450,
+    "y": 420,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "i-invalide",
+    "type": "inject",
+    "z": "tab-copernic",
+    "name": "Messages invalides",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 150,
+    "y": 460,
+    "wires": [
+      [
+        "f-invalide"
+      ]
+    ]
+  },
+  {
+    "id": "f-invalide",
+    "type": "function",
+    "z": "tab-copernic",
+    "name": "3 messages faux",
+    "func": "// Envoie 3 messages volontairement faux pour montrer que l'ingestion les rejette.\nconst t = new Date().toISOString().replace(/\\.\\d{3}Z$/, \"Z\");\nreturn [[\n    {   // valeur impossible\n        topic: \"copernic/COP/0B/0B240/COP-TEMP-001/telemetry\", qos: 1,\n        payload: {schema_version: 1, message_type: \"telemetry\", sensor_id: \"COP-TEMP-001\", sensor_type: \"TEMP\",\n                  timestamp: t, data: {temperature: 999}, unit: \"degC\"}\n    },\n    {   // champ obligatoire manquant (pas d'horodatage)\n        topic: \"copernic/COP/0B/0B240/COP-TEMP-001/telemetry\", qos: 1,\n        payload: {schema_version: 1, message_type: \"telemetry\", sensor_id: \"COP-TEMP-001\", sensor_type: \"TEMP\",\n                  data: {temperature: 21}, unit: \"degC\"}\n    },\n    {   // capteur qui n'existe pas dans le référentiel\n        topic: \"copernic/COP/0B/0B240/COP-FAKE-999/telemetry\", qos: 1,\n        payload: {schema_version: 1, message_type: \"telemetry\", sensor_id: \"COP-FAKE-999\", sensor_type: \"TEMP\",\n                  timestamp: t, data: {temperature: 20}, unit: \"degC\"}\n    }\n]];",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 370,
+    "y": 460,
+    "wires": [
+      [
+        "mqtt-out"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt-out",
+    "type": "mqtt out",
+    "z": "tab-copernic",
+    "name": "Mosquitto",
+    "topic": "",
+    "qos": "",
+    "retain": "",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "broker-copernic",
+    "x": 680,
+    "y": 300,
+    "wires": []
+  },
+  {
+    "id": "dbg",
+    "type": "debug",
+    "z": "tab-copernic",
+    "name": "Messages publiés",
+    "active": false,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 620,
+    "y": 180,
+    "wires": []
+  },
+  {
+    "id": "broker-copernic",
+    "type": "mqtt-broker",
+    "name": "Mosquitto Copernic",
+    "broker": "mosquitto",
+    "port": "1883",
+    "clientid": "nodered-simulateur",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthRetain": "false",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closeRetain": "false",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willRetain": "false",
+    "willPayload": "",
+    "willMsg": {},
+    "userProps": "",
+    "sessionExpiry": ""
+  },
+  {
+    "id": "c4",
+    "type": "comment",
+    "z": "tab-copernic",
+    "name": "4. Tableau de bord Node-RED (http://localhost:1880/ui)",
+    "info": "",
+    "x": 250,
+    "y": 540,
+    "wires": []
+  },
+  {
+    "id": "f-affichage",
+    "type": "function",
+    "z": "tab-copernic",
+    "name": "Préparer l'affichage",
+    "func": "// Prépare l'affichage du tableau de bord Node-RED (/ui) à partir des messages publiés.\n// Sortie 1 : courbe température / 2 : courbe humidité / 3 : courbe CO2 / 4 : tableau des capteurs\nconst m = msg.payload;\nif (!m || m.message_type !== \"telemetry\" || !m.data) return null;\n\nconst dernieres = flow.get(\"dernieres\") || {};\nconst morceaux = msg.topic.split(\"/\");\ndernieres[m.sensor_id] = {\n    id: m.sensor_id, type: m.sensor_type, etage: morceaux[2], salle: morceaux[3],\n    valeurs: Object.entries(m.data).map(([k, v]) => k + \" = \" + v).join(\", \"),\n    heure: new Date().toLocaleTimeString(\"fr-FR\")\n};\nflow.set(\"dernieres\", dernieres);\n\nconst libelle = m.sensor_id + \" (\" + morceaux[3] + \")\";\nconst sorties = [null, null, null, null];\nif (m.data.temperature !== undefined) sorties[0] = {topic: libelle, payload: m.data.temperature};\nif (m.data.humidity !== undefined) sorties[1] = {topic: libelle, payload: m.data.humidity};\nif (m.data.co2 !== undefined) sorties[2] = {topic: libelle, payload: m.data.co2};\nsorties[3] = {payload: Object.values(dernieres).sort((a, b) => a.id.localeCompare(b.id))};\nreturn sorties;",
+    "outputs": 4,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 620,
+    "y": 600,
+    "wires": [
+      [
+        "ui-temp"
+      ],
+      [
+        "ui-hum"
+      ],
+      [
+        "ui-co2"
+      ],
+      [
+        "ui-tableau"
+      ]
+    ]
+  },
+  {
+    "id": "ui-temp",
+    "type": "ui_chart",
+    "z": "tab-copernic",
+    "name": "Température (°C)",
+    "group": "ui-g-courbes",
+    "order": 1,
+    "width": "12",
+    "height": "6",
+    "label": "Température (°C)",
+    "chartType": "line",
+    "legend": "true",
+    "xformat": "HH:mm:ss",
+    "interpolate": "linear",
+    "nodata": "En attente de mesures...",
+    "dot": false,
+    "ymin": "",
+    "ymax": "",
+    "removeOlder": "15",
+    "removeOlderPoints": "",
+    "removeOlderUnit": "60",
+    "cutout": 0,
+    "useOneColor": false,
+    "useUTC": false,
+    "colors": [
+      "#1f77b4",
+      "#ff7f0e",
+      "#2ca02c",
+      "#d62728",
+      "#9467bd",
+      "#8c564b",
+      "#e377c2",
+      "#7f7f7f",
+      "#17becf"
+    ],
+    "outputs": 1,
+    "useDifferentColor": false,
+    "className": "",
+    "x": 880,
+    "y": 580,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "ui-hum",
+    "type": "ui_chart",
+    "z": "tab-copernic",
+    "name": "Humidité (%)",
+    "group": "ui-g-courbes",
+    "order": 2,
+    "width": "12",
+    "height": "6",
+    "label": "Humidité (%)",
+    "chartType": "line",
+    "legend": "true",
+    "xformat": "HH:mm:ss",
+    "interpolate": "linear",
+    "nodata": "En attente de mesures...",
+    "dot": false,
+    "ymin": "0",
+    "ymax": "100",
+    "removeOlder": "15",
+    "removeOlderPoints": "",
+    "removeOlderUnit": "60",
+    "cutout": 0,
+    "useOneColor": false,
+    "useUTC": false,
+    "colors": [
+      "#1f77b4",
+      "#ff7f0e",
+      "#2ca02c",
+      "#d62728",
+      "#9467bd",
+      "#8c564b",
+      "#e377c2",
+      "#7f7f7f",
+      "#17becf"
+    ],
+    "outputs": 1,
+    "useDifferentColor": false,
+    "className": "",
+    "x": 870,
+    "y": 620,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "ui-co2",
+    "type": "ui_chart",
+    "z": "tab-copernic",
+    "name": "CO2 (ppm)",
+    "group": "ui-g-courbes",
+    "order": 3,
+    "width": "12",
+    "height": "6",
+    "label": "CO2 (ppm)",
+    "chartType": "line",
+    "legend": "true",
+    "xformat": "HH:mm:ss",
+    "interpolate": "linear",
+    "nodata": "En attente de mesures...",
+    "dot": false,
+    "ymin": "",
+    "ymax": "",
+    "removeOlder": "15",
+    "removeOlderPoints": "",
+    "removeOlderUnit": "60",
+    "cutout": 0,
+    "useOneColor": false,
+    "useUTC": false,
+    "colors": [
+      "#1f77b4",
+      "#ff7f0e",
+      "#2ca02c",
+      "#d62728",
+      "#9467bd",
+      "#8c564b",
+      "#e377c2",
+      "#7f7f7f",
+      "#17becf"
+    ],
+    "outputs": 1,
+    "useDifferentColor": false,
+    "className": "",
+    "x": 860,
+    "y": 660,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "ui-tableau",
+    "type": "ui_template",
+    "z": "tab-copernic",
+    "group": "ui-g-tableau",
+    "name": "Tableau des capteurs",
+    "order": 1,
+    "width": "12",
+    "height": "8",
+    "format": "<table style=\"width:100%; border-collapse:collapse; font-size:14px\">\n  <tr style=\"text-align:left; border-bottom:1px solid #ccc\">\n    <th>Capteur</th><th>Type</th><th>Étage</th><th>Salle</th><th>Dernières valeurs</th><th>Heure</th>\n  </tr>\n  <tr ng-repeat=\"c in msg.payload\" style=\"border-bottom:1px solid #eee\">\n    <td><b>{{c.id}}</b></td><td>{{c.type}}</td><td>{{c.etage}}</td><td>{{c.salle}}</td>\n    <td>{{c.valeurs}}</td><td>{{c.heure}}</td>\n  </tr>\n</table>",
+    "storeOutMessages": true,
+    "fwdInMessages": false,
+    "resendOnRefresh": true,
+    "templateScope": "local",
+    "className": "",
+    "x": 880,
+    "y": 700,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "f-etat",
+    "type": "function",
+    "z": "tab-copernic",
+    "name": "État de la simulation",
+    "func": "// Résume l'état de la simulation pour le tableau de bord\nconst panne = flow.get(\"panne\") || [];\nconst fumee = (flow.get(\"alarmeFumee\") || 0) > Date.now();\nconst chaud = (flow.get(\"surchauffe\") || 0) > Date.now();\nconst nb = (flow.get(\"capteurs\") || []).length;\nmsg.payload = {\n    nb: nb,\n    panne: panne.length ? panne.join(\", \") : \"aucun\",\n    fumee: fumee ? \"EN COURS\" : \"non\",\n    chaud: chaud ? \"EN COURS\" : \"non\"\n};\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 380,
+    "y": 760,
+    "wires": [
+      [
+        "ui-etat"
+      ]
+    ]
+  },
+  {
+    "id": "ui-etat",
+    "type": "ui_template",
+    "z": "tab-copernic",
+    "group": "ui-g-boutons",
+    "name": "État de la simulation",
+    "order": 6,
+    "width": "12",
+    "height": "4",
+    "format": "<div style=\"font-size:15px; line-height:1.8\">\n  Capteurs simulés : <b>{{msg.payload.nb}}</b><br>\n  Capteur en panne : <b>{{msg.payload.panne}}</b><br>\n  Alarme fumée : <b ng-style=\"{color: msg.payload.fumee === 'non' ? 'green' : 'red'}\">{{msg.payload.fumee}}</b><br>\n  Surchauffe : <b ng-style=\"{color: msg.payload.chaud === 'non' ? 'green' : 'red'}\">{{msg.payload.chaud}}</b>\n</div>",
+    "storeOutMessages": true,
+    "fwdInMessages": false,
+    "resendOnRefresh": true,
+    "templateScope": "local",
+    "className": "",
+    "x": 620,
+    "y": 760,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "i-etat",
+    "type": "inject",
+    "z": "tab-copernic",
+    "name": "Toutes les 2 s",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "2",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "4",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 150,
+    "y": 760,
+    "wires": [
+      [
+        "f-etat"
+      ]
+    ]
+  },
+  {
+    "id": "b-fumee",
+    "type": "ui_button",
+    "z": "tab-copernic",
+    "name": "Alarme fumée (60 s)",
+    "group": "ui-g-boutons",
+    "order": 1,
+    "width": "4",
+    "height": "1",
+    "passthru": false,
+    "label": "Alarme fumée (60 s)",
+    "tooltip": "",
+    "color": "white",
+    "bgcolor": "#c62828",
+    "className": "",
+    "icon": "",
+    "payload": "",
+    "payloadType": "date",
+    "topic": "",
+    "topicType": "str",
+    "x": 160,
+    "y": 800,
+    "wires": [
+      [
+        "f-fumee"
+      ]
+    ]
+  },
+  {
+    "id": "b-presence",
+    "type": "ui_button",
+    "z": "tab-copernic",
+    "name": "Présence détectée",
+    "group": "ui-g-boutons",
+    "order": 2,
+    "width": "4",
+    "height": "1",
+    "passthru": false,
+    "label": "Présence détectée",
+    "tooltip": "",
+    "color": "white",
+    "bgcolor": "#1565c0",
+    "className": "",
+    "icon": "",
+    "payload": "",
+    "payloadType": "date",
+    "topic": "",
+    "topicType": "str",
+    "x": 160,
+    "y": 840,
+    "wires": [
+      [
+        "f-presence"
+      ]
+    ]
+  },
+  {
+    "id": "b-chaud",
+    "type": "ui_button",
+    "z": "tab-copernic",
+    "name": "Surchauffe (3 min)",
+    "group": "ui-g-boutons",
+    "order": 3,
+    "width": "4",
+    "height": "1",
+    "passthru": false,
+    "label": "Surchauffe (3 min)",
+    "tooltip": "",
+    "color": "white",
+    "bgcolor": "#ef6c00",
+    "className": "",
+    "icon": "",
+    "payload": "",
+    "payloadType": "date",
+    "topic": "",
+    "topicType": "str",
+    "x": 160,
+    "y": 880,
+    "wires": [
+      [
+        "f-chaud"
+      ]
+    ]
+  },
+  {
+    "id": "b-panne",
+    "type": "ui_button",
+    "z": "tab-copernic",
+    "name": "Panne capteur humidité",
+    "group": "ui-g-boutons",
+    "order": 4,
+    "width": "4",
+    "height": "1",
+    "passthru": false,
+    "label": "Panne capteur humidité",
+    "tooltip": "",
+    "color": "white",
+    "bgcolor": "#6d4c41",
+    "className": "",
+    "icon": "",
+    "payload": "",
+    "payloadType": "date",
+    "topic": "",
+    "topicType": "str",
+    "x": 160,
+    "y": 920,
+    "wires": [
+      [
+        "f-panne"
+      ]
+    ]
+  },
+  {
+    "id": "b-invalide",
+    "type": "ui_button",
+    "z": "tab-copernic",
+    "name": "Messages invalides",
+    "group": "ui-g-boutons",
+    "order": 5,
+    "width": "4",
+    "height": "1",
+    "passthru": false,
+    "label": "Messages invalides",
+    "tooltip": "",
+    "color": "white",
+    "bgcolor": "#455a64",
+    "className": "",
+    "icon": "",
+    "payload": "",
+    "payloadType": "date",
+    "topic": "",
+    "topicType": "str",
+    "x": 160,
+    "y": 960,
+    "wires": [
+      [
+        "f-invalide"
+      ]
+    ]
+  },
+  {
+    "id": "ui-tab",
+    "type": "ui_tab",
+    "name": "Capteurs Copernic",
+    "icon": "dashboard",
+    "order": 1,
+    "disabled": false,
+    "hidden": false
+  },
+  {
+    "id": "ui-g-boutons",
+    "type": "ui_group",
+    "name": "Simulation et déclenchements",
+    "tab": "ui-tab",
+    "order": 1,
+    "disp": true,
+    "width": "12",
+    "collapse": false,
+    "className": ""
+  },
+  {
+    "id": "ui-g-courbes",
+    "type": "ui_group",
+    "name": "Mesures en direct (15 dernières minutes)",
+    "tab": "ui-tab",
+    "order": 2,
+    "disp": true,
+    "width": "12",
+    "collapse": false,
+    "className": ""
+  },
+  {
+    "id": "ui-g-tableau",
+    "type": "ui_group",
+    "name": "Dernières valeurs par capteur",
+    "tab": "ui-tab",
+    "order": 3,
+    "disp": true,
+    "width": "12",
+    "collapse": false,
+    "className": ""
+  },
+  {
+    "id": "ui-base",
+    "type": "ui_base",
+    "theme": {
+      "name": "theme-light",
+      "lightTheme": {
+        "default": "#0094CE",
+        "baseColor": "#1e3a5f",
+        "baseFont": "-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Oxygen-Sans,Ubuntu,Cantarell,Helvetica Neue,sans-serif",
+        "edited": true,
+        "reset": false
+      },
+      "darkTheme": {
+        "default": "#097479",
+        "baseColor": "#097479",
+        "baseFont": "-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Oxygen-Sans,Ubuntu,Cantarell,Helvetica Neue,sans-serif",
+        "edited": false
+      },
+      "customTheme": {
+        "name": "Untitled Theme 1",
+        "default": "#4B7930",
+        "baseColor": "#4B7930",
+        "baseFont": "-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Oxygen-Sans,Ubuntu,Cantarell,Helvetica Neue,sans-serif"
+      },
+      "themeState": {
+        "base-color": {
+          "default": "#0094CE",
+          "value": "#1e3a5f",
+          "edited": true
+        },
+        "page-titlebar-backgroundColor": {
+          "value": "#1e3a5f",
+          "edited": false
+        },
+        "page-backgroundColor": {
+          "value": "#fafafa",
+          "edited": false
+        },
+        "page-sidebar-backgroundColor": {
+          "value": "#ffffff",
+          "edited": false
+        },
+        "group-textColor": {
+          "value": "#2c5282",
+          "edited": false
+        },
+        "group-borderColor": {
+          "value": "#ffffff",
+          "edited": false
+        },
+        "group-backgroundColor": {
+          "value": "#ffffff",
+          "edited": false
+        },
+        "widget-textColor": {
+          "value": "#111111",
+          "edited": false
+        },
+        "widget-backgroundColor": {
+          "value": "#1e3a5f",
+          "edited": false
+        },
+        "widget-borderColor": {
+          "value": "#ffffff",
+          "edited": false
+        },
+        "base-font": {
+          "value": "-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Oxygen-Sans,Ubuntu,Cantarell,Helvetica Neue,sans-serif"
+        }
+      },
+      "angularTheme": {
+        "primary": "indigo",
+        "accents": "blue",
+        "warn": "red",
+        "background": "grey",
+        "palette": "light"
+      }
+    },
+    "site": {
+      "name": "Simulateur Copernic",
+      "hideToolbar": "false",
+      "allowSwipe": "false",
+      "lockMenu": "false",
+      "allowTempTheme": "true",
+      "dateFormat": "DD/MM/YYYY",
+      "sizes": {
+        "sx": 48,
+        "sy": 48,
+        "gx": 6,
+        "gy": 6,
+        "cx": 6,
+        "cy": 6,
+        "px": 0,
+        "py": 0
+      }
+    }
+  }
+]

@@ -1,0 +1,15 @@
+# Source de données créée automatiquement au démarrage de Grafana
+apiVersion: 1
+datasources:
+  - name: InfluxDB Copernic
+    uid: influx-copernic
+    type: influxdb
+    access: proxy
+    url: http://influxdb:8086
+    isDefault: true
+    jsonData:
+      version: Flux
+      organization: copernic
+      defaultBucket: mesures
+    secureJsonData:
+      token: $INFLUX_TOKEN

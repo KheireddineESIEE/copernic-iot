@@ -1,0 +1,10 @@
+# Droits d'accès aux topics (ACL)
+
+# Node-RED (les capteurs simulés) ne peut que publier sous copernic/
+user nodered
+topic write copernic/#
+
+# Le service d'ingestion ne peut que lire sous copernic/
+user ingestion
+topic read copernic/#
+topic read $SYS/#
