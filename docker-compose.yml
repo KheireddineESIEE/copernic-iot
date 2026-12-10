@@ -44,6 +44,10 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       VIEWER_EMAIL: ${VIEWER_EMAIL:-}
       VIEWER_PASSWORD: ${VIEWER_PASSWORD:-}
+      INFLUX_URL: http://influxdb:8086
+      INFLUX_TOKEN: ${INFLUX_TOKEN}
+      INFLUX_ORG: copernic
+      INFLUX_BUCKET: mesures
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

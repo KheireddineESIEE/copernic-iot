@@ -92,3 +92,19 @@ def test_deux_seuils_pour_la_meme_grandeur():
 def test_modification_partielle():
     u = SensorUpdate(name="Nouveau nom")
     assert u.model_dump(exclude_unset=True) == {"name": "Nouveau nom"}
+
+
+def test_lecture_des_dernieres_mesures():
+    from app.mesures import lire_csv
+    texte = (
+        ",result,table,_field,_time,_value,sensor_id\r\n"
+        ",_result,0,temperature,2026-12-10T17:00:00Z,21.4,COP-TEMP-001\r\n"
+        ",_result,1,humidity,2026-12-10T17:00:01Z,46.2,COP-ENV-001\r\n"
+        "\r\n"
+        ",result,table,_field,_time,_value,sensor_id\r\n"
+        ",_result,2,presence,2026-12-10T17:00:03Z,true,COP-PRES-001\r\n"
+    )
+    r = lire_csv(texte)
+    assert r["COP-TEMP-001"]["valeurs"] == {"temperature": 21.4}
+    assert r["COP-PRES-001"]["valeurs"]["presence"] is True
+    assert r["COP-ENV-001"]["time"] == "2026-12-10T17:00:01Z"

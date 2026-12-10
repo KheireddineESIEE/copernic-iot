@@ -1,4 +1,4 @@
-INSERT INTO building (code, name) VALUES ('COP', 'Copernic');
+INSERT INTO building (code, name) VALUES ('COP', 'Copernic'), ('PER', 'Perrault'), ('LAV', 'Lavoisier');
 INSERT INTO floor (building_id, code, level_number, label) VALUES
   (1, '0B', 0, 'Rez-de-chaussée'), (1, '1B', 1, '1er étage'), (1, '2B', 2, '2e étage');
 INSERT INTO room (floor_id, room_code, name) VALUES

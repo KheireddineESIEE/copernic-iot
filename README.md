@@ -51,6 +51,10 @@ Les comptes sont créés (ou mis à jour) dans la table `app_user` au démarrage
 
 La page **Bâtiment** du site (compte admin) permet d'ajouter un bâtiment, ses étages et ses salles, et de choisir le bâtiment affiché dans le menu de gauche. Le nom d'une salle est facultatif : une salle numérotée se reconnaît à son code (`1B110`), un espace sans numéro reçoit un code court (`HALL`, `AMPHI`). Le code du bâtiment, de l'étage et de la salle forme le topic MQTT du capteur (`copernic/PER/0B/P010/PER-TEMP-001/telemetry`).
 
+La page **Vue 3D** montre le campus en 3D (Three.js, fourni dans `frontend/site/lib`, sans connexion Internet). Chaque bâtiment enregistré en base apparaît comme un immeuble sur sa parcelle, avec une antenne verte quand ses capteurs envoient des données et rouge quand un capteur est hors ligne. Quand on ajoute un bâtiment dans la page Bâtiment, il apparaît tout seul sur le campus, sans limite de nombre (les parcelles se rangent par lignes de trois).
+
+Un clic sur un bâtiment fait entrer dans son plan : un plateau par étage, les salles avec leurs murs, et un badge par capteur avec sa dernière valeur lue dans InfluxDB (route `GET /api/measurements/latest`). Le sol de chaque salle est vert si tout va bien et rouge si un capteur est hors ligne. Les onglets permettent d'afficher un seul étage. À chaque nouveau message, une onde part du capteur et un point remonte vers le nuage qui représente la chaîne Mosquitto, ingestion, InfluxDB. Un clic sur un capteur affiche ses détails et un lien vers sa fiche.
+
 Une salle qui contient des capteurs ne peut être supprimée qu'en déplaçant d'abord ses capteurs dans une autre salle (le site le propose). Un étage ou un bâtiment sans capteurs est supprimé avec ses salles. Les mesures déjà stockées dans InfluxDB gardent l'ancienne salle dans leurs étiquettes.
 
 Grafana est accessible en lecture sans compte (`GRAFANA_ANONYMOUS=true`), pour que les courbes puissent s'afficher dans la fiche d'un capteur. Les modifications dans Grafana demandent toujours le compte administrateur. Mettre `GRAFANA_ANONYMOUS=false` pour l'interdire.

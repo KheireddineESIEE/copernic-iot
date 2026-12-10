@@ -8,6 +8,7 @@ from psycopg import errors
 from .auth import (administrateur, creer_jeton, hacher_mot_de_passe,
                    utilisateur_connecte, verifier_mot_de_passe)
 from .db import pool
+from .mesures import dernieres_mesures
 from .schemas import BuildingCreate, FloorCreate, Login, RoomCreate, SensorCreate, SensorUpdate
 
 OFFLINE_AFTER_SECONDS = int(os.environ.get("OFFLINE_AFTER_SECONDS", "60"))
@@ -215,6 +216,21 @@ def list_sensors(
         "page_size": page_size,
         "total": total,
     }
+
+@app.get("/api/measurements/latest", dependencies=LECTURE)
+def latest_measurements(building_id: int | None = Query(None, gt=0)):
+    sql = """SELECT s.external_id FROM sensor s JOIN room r ON r.id = s.room_id
+             JOIN floor f ON f.id = r.floor_id WHERE s.admin_status <> 'disabled'"""
+    params = []
+    if building_id:
+        sql += " AND f.building_id = %s"
+        params.append(building_id)
+    with pool.connection() as conn:
+        ids = [r["external_id"] for r in conn.execute(sql, params).fetchall()]
+    try:
+        return dernieres_mesures(ids)
+    except Exception:
+        raise HTTPException(status_code=503, detail="InfluxDB ne répond pas pour le moment")
 
 @app.get("/api/sensors/{sensor_id}", dependencies=LECTURE)
 def get_sensor(sensor_id: int):
