@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Connexion - Copernic</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="page-connexion" data-page="login">
+  <div class="connexion">
+    <div class="connexion-carte">
+      <div class="logo connexion-logo"><span class="logo-point"></span>Copernic IoT</div>
+      <p class="connexion-sous-titre">Supervision des capteurs du bâtiment Copernic</p>
+
+      <div id="message" class="message"></div>
+
+      <form id="formulaire" novalidate>
+        <div class="champ">
+          <label for="email">Email</label>
+          <input id="email" type="email" autocomplete="username" placeholder="admin@copernic-iot.fr">
+        </div>
+        <div class="champ">
+          <label for="password">Mot de passe</label>
+          <input id="password" type="password" autocomplete="current-password">
+        </div>
+        <button type="submit" id="btn-connexion" class="pleine-largeur">Se connecter</button>
+      </form>
+
+      <p class="connexion-note">Les capteurs de cette plateforme sont simulés.</p>
+    </div>
+  </div>
+
+  <script src="api.js"></script>
+  <script src="login.js"></script>
+</body>
+</html>

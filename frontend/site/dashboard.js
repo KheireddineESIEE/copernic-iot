@@ -76,7 +76,7 @@ function afficherPlan(etages, salles, capteurs) {
       return `
         <div class="salle">
           <div class="code">${echapper(salle.room_code)}</div>
-          <div class="nom">${echapper(salle.name)}</div>
+          <div class="nom">${echapper(salle.name || "")}</div>
           <div class="points">${points}</div>
         </div>`;
     }).join("");
@@ -115,13 +115,16 @@ function afficherDerniers(capteurs) {
 }
 
 async function charger() {
+  const batiment = await batimentActif();
+  const filtre = batiment ? `building_id=${batiment.id}` : "";
   const [resume, etages, salles, types, resultat] = await Promise.all([
-    api("/dashboard/summary"),
-    api("/floors"),
-    api("/rooms"),
+    api(`/dashboard/summary?${filtre}`),
+    api(`/floors?${filtre}`),
+    api(`/rooms?${filtre}`),
     api("/sensor-types"),
-    api("/sensors?page_size=100&sort=external_id"),
+    api(`/sensors?page_size=100&sort=external_id&${filtre}`),
   ]);
+  if (batiment) document.getElementById("titre-plan").textContent = `Plan du bâtiment ${batiment.name}`;
   const capteurs = resultat.items;
 
   afficherTuiles(resume);

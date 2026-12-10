@@ -35,6 +35,26 @@ docker compose ps
 
 Les 9 services doivent être `Up` (postgres, backend-api et influxdb en `healthy`).
 
+Se connecter ensuite au site avec `ADMIN_EMAIL` / `ADMIN_PASSWORD` du `.env`.
+
+### Connexion et rôles
+
+| Compte (défini dans le `.env`) | Rôle | Droits |
+|---|---|---|
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | admin | Tout : créer, modifier, désactiver des capteurs |
+| `VIEWER_EMAIL` / `VIEWER_PASSWORD` (facultatif) | viewer | Lecture seule (tableau de bord, parc, fiches) |
+| `API_SERVICE_TOKEN` | service | Lecture seule, utilisé par Node-RED pour lire le référentiel |
+
+Les comptes sont créés (ou mis à jour) dans la table `app_user` au démarrage de l'API, avec un mot de passe haché (PBKDF2-SHA256, 200 000 itérations, sel aléatoire). À la connexion, l'API renvoie un jeton signé (HMAC-SHA256 avec `API_SECRET_KEY`) valable 8 heures. Sans jeton ou avec un jeton expiré, l'API répond **401** et le site renvoie vers la page de connexion. Un compte en lecture seule qui tente une modification reçoit **403**.
+
+### Bâtiments, étages et salles
+
+La page **Bâtiment** du site (compte admin) permet d'ajouter un bâtiment, ses étages et ses salles, et de choisir le bâtiment affiché dans le menu de gauche. Le nom d'une salle est facultatif : une salle numérotée se reconnaît à son code (`1B110`), un espace sans numéro reçoit un code court (`HALL`, `AMPHI`). Le code du bâtiment, de l'étage et de la salle forme le topic MQTT du capteur (`copernic/PER/0B/P010/PER-TEMP-001/telemetry`).
+
+Une salle qui contient des capteurs ne peut être supprimée qu'en déplaçant d'abord ses capteurs dans une autre salle (le site le propose). Un étage ou un bâtiment sans capteurs est supprimé avec ses salles. Les mesures déjà stockées dans InfluxDB gardent l'ancienne salle dans leurs étiquettes.
+
+Grafana est accessible en lecture sans compte (`GRAFANA_ANONYMOUS=true`), pour que les courbes puissent s'afficher dans la fiche d'un capteur. Les modifications dans Grafana demandent toujours le compte administrateur. Mettre `GRAFANA_ANONYMOUS=false` pour l'interdire.
+
 ## 2. Adresses
 
 | Service | En local | Sur AWS |
@@ -129,8 +149,8 @@ Un capteur est **en ligne** si son dernier message valide date de moins de **60 
 
 1. Sur le site, **Nouveau capteur** : créer `COP-TEMP-010`, type Température, étage 1B, salle 1B110.
 2. Le capteur apparaît dans **pgAdmin** (table `sensor`).
-3. Moins de 30 secondes plus tard, Node-RED le simule automatiquement : il passe **En ligne** sur le tableau de bord.
-4. Ses mesures sont visibles dans Grafana (tableau de bord « Copernic - Mesures des capteurs », filtre Capteur).
+3. Après l'enregistrement, le site ouvre la fiche du capteur. Les 5 étapes du trajet d'une mesure s'allument en direct : moins de 15 secondes plus tard, Node-RED le simule et le capteur passe **En ligne**.
+4. La courbe de ses mesures s'affiche directement dans la fiche (panneau Grafana intégré), et dans le tableau de bord « Copernic - Suivi d'un capteur ».
 5. Dans Node-RED, cliquer sur **Alarme fumée** : l'alerte « Fumée détectée » se déclenche dans Grafana (menu Alerting).
 6. Cliquer sur **Panne capteur humidité** : après 60 secondes, le capteur passe **Hors ligne** sur le site.
 7. Cliquer sur **Messages invalides** : les 3 messages sont refusés (`docker compose logs ingestion-service`) et comptés dans Grafana.
@@ -146,8 +166,95 @@ docker compose down -v                         # tout effacer, données comprise
 ./scripts/export-images.sh                     # exporter nos images en .tar
 ```
 
-Tests unitaires du contrôle des messages :
+Tests automatiques :
 
 ```bash
+# contrôle des messages MQTT (15 tests)
 cd ingestion && pip install pytest -r requirements.txt && python -m pytest tests
+
+# API : validation, mots de passe, jetons (19 tests, sans base)
+cd backend && pip install pytest httpx -r requirements.txt && python -m pytest tests
+
+# API branchée sur une vraie base PostgreSQL : 401, 403, 201, 409, 422, 404, 204 (13 tests)
+DATABASE_URL=postgresql://copernic:MOT_DE_PASSE@localhost:5432/copernic python -m pytest tests
 ```
+
+Ce dernier test demande une base PostgreSQL de test créée avec les scripts de `postgres/init` : il crée puis désactive un capteur `COP-TEST-…`.
+
+Sauvegarde et restauration des données :
+
+```bash
+# sauvegarde
+docker compose exec -T postgres pg_dump --clean --if-exists -U copernic copernic > sauvegarde_postgres.sql
+docker compose exec influxdb sh -c 'influx backup /tmp/sauvegarde -t "$DOCKER_INFLUXDB_INIT_ADMIN_TOKEN"'
+docker compose cp influxdb:/tmp/sauvegarde ./sauvegarde_influx
+
+# restauration (sur une plateforme neuve)
+docker compose exec -T postgres psql -U copernic copernic < sauvegarde_postgres.sql
+docker compose cp ./sauvegarde_influx influxdb:/tmp/sauvegarde
+docker compose exec influxdb sh -c 'influx restore /tmp/sauvegarde --full -t "$DOCKER_INFLUXDB_INIT_ADMIN_TOKEN"'
+```
+
+## 9. Déploiement sur AWS (EC2)
+
+Ce que nous avons utilisé :
+
+| Élément | Choix |
+|---|---|
+| Instance | EC2 `c7i-flex.large` (2 vCPU, 4 Go), éligible à l'offre gratuite |
+| Système | Ubuntu Server 24.04 LTS |
+| Disque | 20 Go gp3 |
+| Security Group | SSH (22) depuis notre IP seulement, HTTPS (443) depuis Internet |
+| Région | Europe (Paris) |
+
+Avec 1 Go de mémoire (t3.micro), les 9 conteneurs ne tiennent pas : il faut au moins 2 Go, 4 Go conseillés.
+
+Étapes, une fois connecté en SSH (`ssh -i cle.pem ubuntu@IP-PUBLIQUE`) :
+
+```bash
+# 1. Docker Engine + plugin Compose (script officiel de Docker)
+sudo apt update && sudo apt upgrade -y
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker $USER
+exit                                   # puis se reconnecter
+
+# 2. Récupérer le projet (dépôt privé)
+sudo apt install -y gh
+gh auth login                          # code à saisir sur https://github.com/login/device
+gh repo clone KheireddineESIEE/copernic-iot
+cd copernic-iot
+
+# 3. Variables d'environnement
+cp .env.example .env
+nano .env                              # mots de passe + HTTPS_BIND=0.0.0.0:443
+
+# 4. Lancement
+docker compose up -d --build
+docker compose ps
+```
+
+Le site est alors accessible sur `https://IP-PUBLIQUE` (certificat auto-signé : accepter l'avertissement du navigateur). Les conteneurs redémarrent seuls après un redémarrage de l'instance (`restart: unless-stopped`). Attention : l'IP publique change après un arrêt / démarrage de l'instance.
+
+## 10. Lancer à partir des images `.tar`
+
+Les images de nos services sont fournies en archives (`scripts/export-images.sh`). Pour les charger sur une autre machine sans reconstruire :
+
+```bash
+docker load -i copernic-api_1.0.tar
+docker load -i copernic-frontend_1.0.tar
+docker load -i copernic-ingestion_1.0.tar
+docker load -i copernic-nodered_1.0.tar
+docker load -i copernic-mosquitto_1.0.tar
+docker compose up -d                   # sans --build : utilise les images chargées
+```
+
+Les images tierces (postgres, influxdb, grafana, pgadmin) sont téléchargées automatiquement, avec des versions fixes.
+
+## 11. Problèmes rencontrés
+
+| Symptôme | Cause | Solution |
+|---|---|---|
+| Le site affiche « Le serveur a rencontré un problème » après un rebuild | Nginx gardait l'ancienne adresse IP du conteneur de l'API | Corrigé : Nginx utilise le DNS de Docker (`resolver 127.0.0.11`). Sinon : `docker compose restart frontend` |
+| Avertissement « variable is not set » au lancement | Variable absente du `.env` | Compléter le `.env` à partir de `.env.example` |
+| Le site n'est pas accessible depuis Internet | `HTTPS_BIND` resté à `127.0.0.1:8443` | Mettre `HTTPS_BIND=0.0.0.0:443` dans le `.env` puis `docker compose up -d` |
+| L'alerte fumée reste en « Firing » 2 minutes après l'alarme | La règle regarde les 2 dernières minutes | Normal : l'alerte reste visible assez longtemps pour être remarquée |

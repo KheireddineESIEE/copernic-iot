@@ -17,7 +17,7 @@ CREATE TABLE room (
     id          BIGSERIAL PRIMARY KEY,
     floor_id    BIGINT NOT NULL REFERENCES floor(id),
     room_code   VARCHAR(20)  NOT NULL,
-    name        VARCHAR(100) NOT NULL,
+    name        VARCHAR(100),
     description TEXT,
     UNIQUE (floor_id, room_code)
 );

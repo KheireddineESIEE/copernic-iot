@@ -2,21 +2,44 @@ import os
 from contextlib import asynccontextmanager
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from psycopg import errors
 
+from .auth import (administrateur, creer_jeton, hacher_mot_de_passe,
+                   utilisateur_connecte, verifier_mot_de_passe)
 from .db import pool
-from .schemas import SensorCreate, SensorUpdate
+from .schemas import BuildingCreate, FloorCreate, Login, RoomCreate, SensorCreate, SensorUpdate
 
 OFFLINE_AFTER_SECONDS = int(os.environ.get("OFFLINE_AFTER_SECONDS", "60"))
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     pool.open(wait=True)
+    creer_comptes()
     yield
     pool.close()
 
-app = FastAPI(title="API Copernic", version="1.0", lifespan=lifespan)
+app = FastAPI(title="API Copernic", version="1.1", lifespan=lifespan)
+
+LECTURE = [Depends(utilisateur_connecte)]
+ECRITURE = [Depends(administrateur)]
+
+
+def creer_comptes():
+    comptes = [
+        (os.environ.get("ADMIN_EMAIL"), os.environ.get("ADMIN_PASSWORD"), "admin"),
+        (os.environ.get("VIEWER_EMAIL"), os.environ.get("VIEWER_PASSWORD"), "viewer"),
+    ]
+    with pool.connection() as conn:
+        for email, mot_de_passe, role in comptes:
+            if not email or not mot_de_passe:
+                continue
+            conn.execute(
+                """INSERT INTO app_user (email, password_hash, role) VALUES (%s, %s, %s)
+                   ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash,
+                                                     role = EXCLUDED.role""",
+                [email.lower(), hacher_mot_de_passe(mot_de_passe), role],
+            )
 
 SENSOR_SELECT = """
 SELECT s.id, s.external_id, s.name, s.model, s.serial_number, s.installed_at,
@@ -29,11 +52,13 @@ SELECT s.id, s.external_id, s.name, s.model, s.serial_number, s.installed_at,
        t.code AS type_code, t.label AS type_label, t.unit,
        r.id AS room_id, r.room_code, r.name AS room_name,
        f.id AS floor_id, f.code AS floor_code,
+       b.id AS building_id, b.code AS building_code, b.name AS building_name,
        c.id AS company_id, c.name AS company_name
 FROM sensor s
 JOIN sensor_type t  ON t.id = s.type_id
 JOIN room r         ON r.id = s.room_id
 JOIN floor f        ON f.id = r.floor_id
+JOIN building b     ON b.id = f.building_id
 LEFT JOIN company c ON c.id = s.company_id
 """
 
@@ -53,6 +78,7 @@ def format_sensor(row):
         "external_id": row["external_id"],
         "name": row["name"],
         "type": {"code": row["type_code"], "label": row["type_label"], "unit": row["unit"]},
+        "building": {"id": row["building_id"], "code": row["building_code"], "name": row["building_name"]},
         "floor": row["floor_code"],
         "floor_id": row["floor_id"],
         "room": row["room_code"],
@@ -113,10 +139,28 @@ def health():
         conn.execute("SELECT 1")
     return {"status": "ok"}
 
-@app.get("/api/sensors")
+@app.post("/api/auth/login")
+def login(body: Login):
+    with pool.connection() as conn:
+        user = conn.execute(
+            "SELECT id, email, password_hash, role FROM app_user WHERE email = %s",
+            [body.email.lower()],
+        ).fetchone()
+    if user is None or not verifier_mot_de_passe(body.password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="Email ou mot de passe incorrect")
+    jeton, expire = creer_jeton(user["id"], user["email"], user["role"])
+    return {"token": jeton, "expires_at": expire,
+            "user": {"email": user["email"], "role": user["role"]}}
+
+@app.get("/api/auth/me")
+def moi(utilisateur: dict = Depends(utilisateur_connecte)):
+    return {"email": utilisateur["email"], "role": utilisateur["role"]}
+
+@app.get("/api/sensors", dependencies=LECTURE)
 def list_sensors(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
+    building_id: int | None = Query(None, gt=0),
     floor_id: int | None = Query(None, gt=0),
     room_id: int | None = Query(None, gt=0),
     type: str | None = Query(None, max_length=20),
@@ -129,6 +173,8 @@ def list_sensors(
 ):
     where = []
     params = {"offline": OFFLINE_AFTER_SECONDS}
+    if building_id:
+        where.append("b.id = %(building_id)s"); params["building_id"] = building_id
     if floor_id:
         where.append("f.id = %(floor_id)s"); params["floor_id"] = floor_id
     if room_id:
@@ -170,12 +216,12 @@ def list_sensors(
         "total": total,
     }
 
-@app.get("/api/sensors/{sensor_id}")
+@app.get("/api/sensors/{sensor_id}", dependencies=LECTURE)
 def get_sensor(sensor_id: int):
     with pool.connection() as conn:
         return get_sensor_or_404(conn, sensor_id)
 
-@app.post("/api/sensors", status_code=201)
+@app.post("/api/sensors", status_code=201, dependencies=ECRITURE)
 def create_sensor(body: SensorCreate):
     with pool.connection() as conn:
         type_id = check_references(conn, body.type_code, body.room_id, body.company_id)
@@ -192,7 +238,7 @@ def create_sensor(body: SensorCreate):
         save_thresholds(conn, new_id, body.thresholds)
         return get_sensor_or_404(conn, new_id)
 
-@app.patch("/api/sensors/{sensor_id}")
+@app.patch("/api/sensors/{sensor_id}", dependencies=ECRITURE)
 def update_sensor(sensor_id: int, body: SensorUpdate):
     changes = body.model_dump(exclude_unset=True)
     thresholds = changes.pop("thresholds", None)
@@ -219,7 +265,7 @@ def update_sensor(sensor_id: int, body: SensorUpdate):
             save_thresholds(conn, sensor_id, body.thresholds)
         return get_sensor_or_404(conn, sensor_id)
 
-@app.delete("/api/sensors/{sensor_id}", status_code=204)
+@app.delete("/api/sensors/{sensor_id}", status_code=204, dependencies=ECRITURE)
 def disable_sensor(sensor_id: int):
     with pool.connection() as conn:
         get_sensor_or_404(conn, sensor_id)
@@ -229,41 +275,144 @@ def disable_sensor(sensor_id: int):
         )
     return Response(status_code=204)
 
-@app.get("/api/floors")
-def list_floors():
+@app.get("/api/buildings", dependencies=LECTURE)
+def list_buildings():
     with pool.connection() as conn:
         return conn.execute(
-            """SELECT f.id, f.code, f.label, f.level_number, b.code AS building
-               FROM floor f JOIN building b ON b.id = f.building_id
-               ORDER BY f.level_number"""
+            """SELECT b.id, b.code, b.name, b.address,
+                      (SELECT count(*) FROM floor f WHERE f.building_id = b.id) AS floors,
+                      (SELECT count(*) FROM sensor s JOIN room r ON r.id = s.room_id
+                         JOIN floor f ON f.id = r.floor_id WHERE f.building_id = b.id) AS sensors
+               FROM building b ORDER BY b.name"""
         ).fetchall()
 
-@app.get("/api/rooms")
-def list_rooms(floor_id: int | None = Query(None, gt=0)):
-    sql = "SELECT id, floor_id, room_code, name FROM room"
+@app.post("/api/buildings", status_code=201, dependencies=ECRITURE)
+def create_building(body: BuildingCreate):
+    with pool.connection() as conn:
+        try:
+            return conn.execute(
+                "INSERT INTO building (code, name, address) VALUES (%s, %s, %s) RETURNING id, code, name, address",
+                [body.code, body.name, body.address],
+            ).fetchone()
+        except errors.UniqueViolation:
+            raise HTTPException(status_code=409, detail=f"Un bâtiment avec le code {body.code} existe déjà")
+
+def compter_capteurs(conn, condition, valeur):
+    return conn.execute(
+        f"""SELECT count(*) AS n FROM sensor s JOIN room r ON r.id = s.room_id
+            JOIN floor f ON f.id = r.floor_id WHERE {condition}""",
+        [valeur],
+    ).fetchone()["n"]
+
+@app.delete("/api/buildings/{building_id}", status_code=204, dependencies=ECRITURE)
+def delete_building(building_id: int):
+    with pool.connection() as conn:
+        if conn.execute("SELECT 1 FROM building WHERE id = %s", [building_id]).fetchone() is None:
+            raise HTTPException(status_code=404, detail="Bâtiment introuvable")
+        if compter_capteurs(conn, "f.building_id = %s", building_id):
+            raise HTTPException(status_code=409, detail="Ce bâtiment contient encore des capteurs : déplacez-les avant de le supprimer")
+        conn.execute("DELETE FROM room WHERE floor_id IN (SELECT id FROM floor WHERE building_id = %s)", [building_id])
+        conn.execute("DELETE FROM floor WHERE building_id = %s", [building_id])
+        conn.execute("DELETE FROM building WHERE id = %s", [building_id])
+    return Response(status_code=204)
+
+@app.get("/api/floors", dependencies=LECTURE)
+def list_floors(building_id: int | None = Query(None, gt=0)):
+    sql = """SELECT f.id, f.code, f.label, f.level_number, f.building_id, b.code AS building
+             FROM floor f JOIN building b ON b.id = f.building_id"""
+    params = []
+    if building_id:
+        sql += " WHERE f.building_id = %s"
+        params.append(building_id)
+    with pool.connection() as conn:
+        return conn.execute(sql + " ORDER BY b.name, f.level_number", params).fetchall()
+
+@app.get("/api/rooms", dependencies=LECTURE)
+def list_rooms(floor_id: int | None = Query(None, gt=0), building_id: int | None = Query(None, gt=0)):
+    sql = """SELECT r.id, r.floor_id, r.room_code, r.name, r.description, f.building_id,
+                    (SELECT count(*) FROM sensor s WHERE s.room_id = r.id) AS sensors
+             FROM room r JOIN floor f ON f.id = r.floor_id WHERE true"""
     params = []
     if floor_id:
-        sql += " WHERE floor_id = %s"
+        sql += " AND r.floor_id = %s"
         params.append(floor_id)
+    if building_id:
+        sql += " AND f.building_id = %s"
+        params.append(building_id)
     with pool.connection() as conn:
-        return conn.execute(sql + " ORDER BY room_code", params).fetchall()
+        return conn.execute(sql + " ORDER BY r.room_code", params).fetchall()
 
-@app.get("/api/sensor-types")
+@app.post("/api/floors", status_code=201, dependencies=ECRITURE)
+def create_floor(body: FloorCreate):
+    with pool.connection() as conn:
+        if conn.execute("SELECT 1 FROM building WHERE id = %s", [body.building_id]).fetchone() is None:
+            raise HTTPException(status_code=422, detail=f"Bâtiment inconnu : {body.building_id}")
+        try:
+            return conn.execute(
+                """INSERT INTO floor (building_id, code, label, level_number)
+                   VALUES (%s, %s, %s, %s)
+                   RETURNING id, code, label, level_number, building_id""",
+                [body.building_id, body.code, body.label, body.level_number],
+            ).fetchone()
+        except errors.UniqueViolation:
+            raise HTTPException(status_code=409, detail="Un étage avec ce code ou ce niveau existe déjà")
+
+@app.delete("/api/floors/{floor_id}", status_code=204, dependencies=ECRITURE)
+def delete_floor(floor_id: int):
+    with pool.connection() as conn:
+        if conn.execute("SELECT 1 FROM floor WHERE id = %s", [floor_id]).fetchone() is None:
+            raise HTTPException(status_code=404, detail="Étage introuvable")
+        if compter_capteurs(conn, "f.id = %s", floor_id):
+            raise HTTPException(status_code=409, detail="Cet étage contient encore des capteurs : déplacez-les avant de le supprimer")
+        conn.execute("DELETE FROM room WHERE floor_id = %s", [floor_id])
+        conn.execute("DELETE FROM floor WHERE id = %s", [floor_id])
+    return Response(status_code=204)
+
+@app.post("/api/rooms", status_code=201, dependencies=ECRITURE)
+def create_room(body: RoomCreate):
+    with pool.connection() as conn:
+        if conn.execute("SELECT 1 FROM floor WHERE id = %s", [body.floor_id]).fetchone() is None:
+            raise HTTPException(status_code=422, detail=f"Étage inconnu : {body.floor_id}")
+        try:
+            return conn.execute(
+                """INSERT INTO room (floor_id, room_code, name, description) VALUES (%s, %s, %s, %s)
+                   RETURNING id, floor_id, room_code, name, description""",
+                [body.floor_id, body.room_code, body.name or None, body.description],
+            ).fetchone()
+        except errors.UniqueViolation:
+            raise HTTPException(status_code=409, detail=f"La salle {body.room_code} existe déjà à cet étage")
+
+@app.delete("/api/rooms/{room_id}", status_code=204, dependencies=ECRITURE)
+def delete_room(room_id: int, move_to: int | None = Query(None, gt=0)):
+    with pool.connection() as conn:
+        if conn.execute("SELECT 1 FROM room WHERE id = %s", [room_id]).fetchone() is None:
+            raise HTTPException(status_code=404, detail="Salle introuvable")
+        if conn.execute("SELECT 1 FROM sensor WHERE room_id = %s", [room_id]).fetchone():
+            if move_to is None:
+                raise HTTPException(status_code=409, detail="Des capteurs sont déclarés dans cette salle : choisissez une salle où les déplacer")
+            if move_to == room_id or conn.execute("SELECT 1 FROM room WHERE id = %s", [move_to]).fetchone() is None:
+                raise HTTPException(status_code=422, detail="Salle de destination invalide")
+            conn.execute("UPDATE sensor SET room_id = %s, updated_at = now() WHERE room_id = %s", [move_to, room_id])
+        conn.execute("DELETE FROM room WHERE id = %s", [room_id])
+    return Response(status_code=204)
+
+@app.get("/api/sensor-types", dependencies=LECTURE)
 def list_sensor_types():
     with pool.connection() as conn:
         return conn.execute("SELECT id, code, label, unit FROM sensor_type ORDER BY code").fetchall()
 
-@app.get("/api/companies")
+@app.get("/api/companies", dependencies=LECTURE)
 def list_companies():
     with pool.connection() as conn:
         return conn.execute("SELECT id, name, contact_email, phone FROM company ORDER BY name").fetchall()
 
-@app.get("/api/dashboard/summary")
-def dashboard_summary():
+@app.get("/api/dashboard/summary", dependencies=LECTURE)
+def dashboard_summary(building_id: int | None = Query(None, gt=0)):
+    filtre = " WHERE b.id = %(building_id)s" if building_id else ""
     with pool.connection() as conn:
         rows = conn.execute(
-            f"SELECT communication_status, admin_status, type_code, floor_code FROM ({SENSOR_SELECT}) AS x",
-            {"offline": OFFLINE_AFTER_SECONDS},
+            f"SELECT communication_status, admin_status, type_code, floor_code FROM ({SENSOR_SELECT}{filtre}) AS x",
+            {"offline": OFFLINE_AFTER_SECONDS, "building_id": building_id},
         ).fetchall()
 
     def count(cond):

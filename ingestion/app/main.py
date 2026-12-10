@@ -57,19 +57,23 @@ def charger_referentiel(force=False):
     global referentiel, referentiel_date
     if not force and time.time() - referentiel_date < REFERENTIEL_REFRESH:
         return
-    lignes = base.executer(
-        """SELECT s.external_id, t.code, s.admin_status, f.code, r.room_code, b.code
-           FROM sensor s
-           JOIN sensor_type t ON t.id = s.type_id
-           JOIN room r ON r.id = s.room_id
-           JOIN floor f ON f.id = r.floor_id
-           JOIN building b ON b.id = f.building_id""",
-        lire=True,
-    )
-    referentiel = {
+    with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
+        lignes = conn.execute(
+            """SELECT s.external_id, t.code, s.admin_status, f.code, r.room_code, b.code
+               FROM sensor s
+               JOIN sensor_type t ON t.id = s.type_id
+               JOIN room r ON r.id = s.room_id
+               JOIN floor f ON f.id = r.floor_id
+               JOIN building b ON b.id = f.building_id"""
+        ).fetchall()
+    nouveau = {
         l[0]: {"type": l[1], "admin_status": l[2], "floor": l[3], "room": l[4], "building": l[5]}
         for l in lignes
     }
+    for sensor_id in nouveau.keys() - referentiel.keys():
+        if referentiel:
+            log.info("Nouveau capteur dans le référentiel : %s", sensor_id)
+    referentiel = nouveau
     referentiel_date = time.time()
 
 def changer_statut(sensor_id, statut, source):
@@ -160,7 +164,10 @@ def on_message(client, userdata, msg):
         stats["acceptes"] += 1
     except MessageInvalide as e:
         if e.code == "capteur_inconnu" and time.time() - referentiel_date > 2:
-            charger_referentiel(force=True)
+            try:
+                charger_referentiel(force=True)
+            except Exception:
+                log.exception("Impossible de relire le référentiel")
             return on_message(client, userdata, msg)
         journaliser_rejet(msg.topic, e)
     except Exception:

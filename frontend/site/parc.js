@@ -15,9 +15,13 @@ function remplirSelect(select, elements, valeur, texte) {
   }
 }
 
+let filtreBatiment = "";
+
 async function chargerListes() {
+  const batiment = await batimentActif();
+  filtreBatiment = batiment ? String(batiment.id) : "";
   const [etages, types, societes] = await Promise.all([
-    api("/floors"), api("/sensor-types"), api("/companies"),
+    api(`/floors?building_id=${filtreBatiment}`), api("/sensor-types"), api("/companies"),
   ]);
   remplirSelect(document.getElementById("f-etage"), etages, (e) => e.id, (e) => `${e.code} - ${e.label}`);
   remplirSelect(document.getElementById("f-type"), types, (t) => t.code, (t) => t.label);
@@ -29,12 +33,12 @@ async function chargerSalles() {
   const etage = document.getElementById("f-etage").value;
   const select = document.getElementById("f-salle");
   select.innerHTML = '<option value="">Toutes</option>';
-  const salles = await api("/rooms" + (etage ? `?floor_id=${etage}` : ""));
-  remplirSelect(select, salles, (s) => s.id, (s) => `${s.room_code} - ${s.name}`);
+  const salles = await api(etage ? `/rooms?floor_id=${etage}` : `/rooms?building_id=${filtreBatiment}`);
+  remplirSelect(select, salles, (s) => s.id, (s) => nomSalle(s.room_code, s.name));
 }
 
 async function chargerIndicateurs() {
-  const r = await api("/dashboard/summary");
+  const r = await api(`/dashboard/summary?building_id=${filtreBatiment}`);
   document.getElementById("ind-total").textContent = r.total;
   document.getElementById("ind-actifs").textContent = r.active;
   document.getElementById("ind-online").textContent = r.online;
@@ -44,6 +48,7 @@ async function chargerIndicateurs() {
 
 async function chargerCapteurs() {
   const params = new URLSearchParams({ page, page_size: TAILLE_PAGE, sort: tri, order: ordre });
+  if (filtreBatiment) params.set("building_id", filtreBatiment);
   const filtres = {
     q: "f-recherche", floor_id: "f-etage", room_id: "f-salle",
     type: "f-type", company_id: "f-societe", status: "f-etat",

@@ -40,12 +40,24 @@ function remplirSelect(select, elements, valeur, texte) {
 }
 
 async function chargerListes() {
-  const [types, etages, societes] = await Promise.all([
-    api("/sensor-types"), api("/floors"), api("/companies"),
+  const [types, liste, actif, societes] = await Promise.all([
+    api("/sensor-types"), batiments(), batimentActif(), api("/companies"),
   ]);
   remplirSelect(document.getElementById("type_code"), types, (t) => t.code, (t) => `${t.label} (${t.code})`);
-  remplirSelect(document.getElementById("floor"), etages, (e) => e.id, (e) => `${e.code} - ${e.label}`);
+  remplirSelect(document.getElementById("batiment"), liste, (b) => b.id, (b) => b.name);
+  if (actif) document.getElementById("batiment").value = actif.id;
   remplirSelect(document.getElementById("company_id"), societes, (s) => s.id, (s) => s.name);
+  await chargerEtages(document.getElementById("batiment").value);
+}
+
+async function chargerEtages(batimentId) {
+  const select = document.getElementById("floor");
+  select.innerHTML = "<option value=''>Choisir...</option>";
+  if (batimentId) {
+    const etages = await api(`/floors?building_id=${batimentId}`);
+    remplirSelect(select, etages, (e) => e.id, (e) => `${e.code} - ${e.label}`);
+  }
+  await chargerSalles(null);
 }
 
 async function chargerSalles(etageId) {
@@ -57,7 +69,7 @@ async function chargerSalles(etageId) {
   }
   const salles = await api(`/rooms?floor_id=${etageId}`);
   select.innerHTML = "<option value=''>Choisir...</option>";
-  remplirSelect(select, salles, (s) => s.id, (s) => `${s.room_code} - ${s.name}`);
+  remplirSelect(select, salles, (s) => s.id, (s) => nomSalle(s.room_code, s.name));
   select.disabled = false;
 }
 
@@ -170,6 +182,9 @@ formulaire.addEventListener("submit", async (e) => {
   }
 });
 
+document.getElementById("batiment").addEventListener("change", (e) =>
+  chargerEtages(e.target.value).catch((err) => afficherMessage(message, err.message, "erreur"))
+);
 document.getElementById("floor").addEventListener("change", (e) =>
   chargerSalles(e.target.value).catch((err) => afficherMessage(message, err.message, "erreur"))
 );
@@ -195,6 +210,8 @@ async function demarrer() {
     champId.readOnly = true;
     document.getElementById("name").value = c.name;
     document.getElementById("type_code").value = c.type.code;
+    document.getElementById("batiment").value = c.building.id;
+    await chargerEtages(c.building.id);
     document.getElementById("floor").value = c.floor_id;
     await chargerSalles(c.floor_id);
     document.getElementById("room_id").value = c.room_id;

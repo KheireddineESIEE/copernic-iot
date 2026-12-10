@@ -60,3 +60,28 @@ class SensorUpdate(BaseModel):
 
     _check_date = field_validator("installed_at")(date_pas_dans_le_futur)
     _check_seuils = field_validator("thresholds")(seuils_uniques)
+
+
+class Login(BaseModel):
+    email: str = Field(min_length=3, max_length=150)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class BuildingCreate(BaseModel):
+    code: str = Field(pattern=r"^[A-Z0-9]{2,10}$")
+    name: str = Field(min_length=1, max_length=100)
+    address: str | None = Field(default=None, max_length=300)
+
+
+class FloorCreate(BaseModel):
+    building_id: int = Field(gt=0)
+    code: str = Field(pattern=r"^[0-9A-Z]{1,10}$")
+    label: str = Field(min_length=1, max_length=50)
+    level_number: int = Field(ge=-10, le=100)
+
+
+class RoomCreate(BaseModel):
+    floor_id: int = Field(gt=0)
+    room_code: str = Field(pattern=r"^[0-9A-Z][0-9A-Z-]{0,19}$")
+    name: str | None = Field(default=None, max_length=100)
+    description: str | None = Field(default=None, max_length=500)

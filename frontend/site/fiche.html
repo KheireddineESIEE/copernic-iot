@@ -12,7 +12,8 @@
     <nav>
       <a href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Tableau de bord</a>
       <a href="parc.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>Parc des capteurs</a>
-      <a href="capteur.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>Nouveau capteur</a>
+      <a href="capteur.html" class="admin-seulement"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>Nouveau capteur</a>
+      <a href="batiment.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="1"/><line x1="9" y1="7" x2="9" y2="7.01"/><line x1="15" y1="7" x2="15" y2="7.01"/><line x1="9" y1="11" x2="9" y2="11.01"/><line x1="15" y1="11" x2="15" y2="11.01"/><path d="M10 21v-4h4v4"/></svg>Bâtiment</a>
       <a href="/grafana/d/copernic-mesures" target="_blank"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg>Mesures (Grafana)</a>
     </nav>
     <div class="sidebar-bas">Bâtiment Copernic<br>Capteurs simulés</div>
@@ -28,14 +29,35 @@
     <div id="message" class="message"></div>
 
     <section class="bloc">
-      <h2 id="titre">Fiche capteur</h2>
-      <dl class="fiche" id="details"></dl>
+      <div class="fiche-entete">
+        <div>
+          <h2 id="titre">Fiche capteur</h2>
+          <div id="statut-direct" class="statut-direct"></div>
+        </div>
+        <div class="actions actions-entete">
+          <a id="btn-modifier" class="bouton admin-seulement" href="#">Modifier</a>
+          <a id="btn-grafana" class="bouton secondaire" href="#" target="_blank">Ouvrir dans Grafana</a>
+          <button id="btn-desactiver" class="danger admin-seulement">Désactiver</button>
+          <button id="btn-reactiver" class="secondaire admin-seulement" style="display:none">Réactiver</button>
+        </div>
+      </div>
+    </section>
 
+    <section class="bloc">
+      <h2>Le trajet de ses mesures, en direct</h2>
+      <ol class="etapes" id="etapes"></ol>
+      <div class="topic" id="topic"></div>
+    </section>
+
+    <section class="bloc" id="bloc-grafana">
+      <h2>Mesures en direct (Grafana)</h2>
+      <iframe id="grafana-direct" class="grafana-direct" title="Mesures du capteur dans Grafana"></iframe>
+    </section>
+
+    <section class="bloc">
+      <h2>Informations du référentiel</h2>
+      <dl class="fiche" id="details"></dl>
       <div class="actions">
-        <a id="btn-modifier" class="bouton" href="#">Modifier</a>
-        <a id="btn-grafana" class="bouton secondaire" href="#" target="_blank">Voir les mesures (Grafana)</a>
-        <button id="btn-desactiver" class="danger">Désactiver</button>
-        <button id="btn-reactiver" class="secondaire" style="display:none">Réactiver</button>
         <a class="bouton secondaire" href="parc.html">Retour au parc</a>
       </div>
     </section>

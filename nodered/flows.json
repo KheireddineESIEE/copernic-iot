@@ -10,7 +10,7 @@
     "id": "c1",
     "type": "comment",
     "z": "tab-copernic",
-    "name": "1. Lire le parc de capteurs dans l'API (toutes les 30 s)",
+    "name": "1. Lire le parc de capteurs dans l'API (toutes les 10 s)",
     "info": "",
     "x": 230,
     "y": 40,
@@ -20,13 +20,13 @@
     "id": "i-parc",
     "type": "inject",
     "z": "tab-copernic",
-    "name": "Toutes les 30 s",
+    "name": "Toutes les 10 s",
     "props": [
       {
         "p": "payload"
       }
     ],
-    "repeat": "30",
+    "repeat": "10",
     "crontab": "",
     "once": true,
     "onceDelay": "3",
@@ -34,6 +34,26 @@
     "payload": "",
     "payloadType": "date",
     "x": 130,
+    "y": 80,
+    "wires": [
+      [
+        "f-jeton"
+      ]
+    ]
+  },
+  {
+    "id": "f-jeton",
+    "type": "function",
+    "z": "tab-copernic",
+    "name": "Ajouter le jeton",
+    "func": "const jeton = env.get(\"API_SERVICE_TOKEN\");\nif (!jeton) {\n    node.status({fill: \"red\", shape: \"ring\", text: \"API_SERVICE_TOKEN manquant\"});\n    return null;\n}\nmsg.headers = {Authorization: \"Bearer \" + jeton};\nnode.status({});\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 290,
     "y": 80,
     "wires": [
       [
@@ -57,7 +77,7 @@
     "authType": "",
     "senderr": false,
     "headers": [],
-    "x": 330,
+    "x": 470,
     "y": 80,
     "wires": [
       [
@@ -70,14 +90,14 @@
     "type": "function",
     "z": "tab-copernic",
     "name": "Mémoriser le parc",
-    "func": "if (msg.statusCode !== 200 || !msg.payload || !Array.isArray(msg.payload.items)) {\n    node.status({fill: \"red\", shape: \"ring\", text: \"API injoignable (\" + msg.statusCode + \")\"});\n    return null;\n}\nconst capteurs = msg.payload.items\n    .filter(c => c.admin_status !== \"disabled\")\n    .map(c => ({external_id: c.external_id, type: c.type.code, floor: c.floor, room: c.room}));\nflow.set(\"capteurs\", capteurs);\nnode.status({fill: \"green\", shape: \"dot\", text: capteurs.length + \" capteurs simulés\"});\nreturn null;",
+    "func": "if (msg.statusCode !== 200 || !msg.payload || !Array.isArray(msg.payload.items)) {\n    node.status({fill: \"red\", shape: \"ring\", text: \"API injoignable (\" + msg.statusCode + \")\"});\n    return null;\n}\nconst capteurs = msg.payload.items\n    .filter(c => c.admin_status !== \"disabled\")\n    .map(c => ({external_id: c.external_id, type: c.type.code, building: c.building.code, floor: c.floor, room: c.room}));\nflow.set(\"capteurs\", capteurs);\nnode.status({fill: \"green\", shape: \"dot\", text: capteurs.length + \" capteurs simulés\"});\nreturn null;",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
     "initialize": "",
     "finalize": "",
     "libs": [],
-    "x": 540,
+    "x": 680,
     "y": 80,
     "wires": [
       []
@@ -123,7 +143,7 @@
     "type": "function",
     "z": "tab-copernic",
     "name": "Simuler les capteurs",
-    "func": "const capteurs = flow.get(\"capteurs\") || [];\nconst etat = flow.get(\"etat\") || {};\nconst panne = flow.get(\"panne\") || [];\nconst alarmeFumee = flow.get(\"alarmeFumee\") || 0;\nconst surchauffe = flow.get(\"surchauffe\") || 0;\nconst maintenant = Date.now();\nconst INTERVALLE = {TEMP: 10, HUM: 15, CO2: 10, ENV: 10, PRESENCE: 5, SMOKE: 15};\n\nfunction horodatage() {\n    return new Date().toISOString().replace(/\\.\\d{3}Z$/, \"Z\");\n}\nfunction topic(c, genre) {\n    return \"copernic/COP/\" + c.floor + \"/\" + c.room + \"/\" + c.external_id + \"/\" + genre;\n}\nfunction entete(c, genre) {\n    return {schema_version: 1, message_type: genre, sensor_id: c.external_id,\n            sensor_type: c.type, timestamp: horodatage(), state: \"online\"};\n}\nfunction evoluer(valeur, cible, bruit, min, max) {\n    valeur = valeur + (cible - valeur) * 0.1 + (Math.random() - 0.5) * bruit;\n    return Math.round(Math.min(max, Math.max(min, valeur)) * 10) / 10;\n}\n\nconst sorties = [];\nfor (const c of capteurs) {\n    if (panne.includes(c.external_id)) continue;\n    const e = etat[c.external_id] || (etat[c.external_id] = {\n        sequence: 0, dernier: 0, dernierStatut: 0,\n        temperature: 20 + Math.random() * 2, humidity: 40 + Math.random() * 10,\n        co2: 450 + Math.random() * 150, presence: false\n    });\n\n    if (maintenant - e.dernierStatut >= 60000) {\n        e.dernierStatut = maintenant;\n        sorties.push({topic: topic(c, \"status\"), payload: entete(c, \"status\"), qos: 1, retain: true});\n    }\n\n    if (maintenant - e.dernier < (INTERVALLE[c.type] || 10) * 1000) continue;\n    e.dernier = maintenant;\n    e.sequence += 1;\n\n    const m = entete(c, \"telemetry\");\n    const cibleTemp = maintenant < surchauffe ? 31 : 21 + 1.5 * Math.sin(maintenant / 600000);\n    if (c.type === \"TEMP\") {\n        e.temperature = evoluer(e.temperature, cibleTemp, 0.3, -40, 85);\n        m.data = {temperature: e.temperature}; m.unit = \"degC\";\n    } else if (c.type === \"HUM\") {\n        e.humidity = evoluer(e.humidity, 45, 1.5, 0, 100);\n        m.data = {humidity: e.humidity}; m.unit = \"%\";\n    } else if (c.type === \"CO2\") {\n        e.co2 = Math.round(evoluer(e.co2, 650, 40, 0, 10000));\n        m.data = {co2: e.co2}; m.unit = \"ppm\";\n    } else if (c.type === \"ENV\") {\n        e.temperature = evoluer(e.temperature, cibleTemp, 0.3, -40, 85);\n        e.humidity = evoluer(e.humidity, 48, 1.5, 0, 100);\n        e.co2 = Math.round(evoluer(e.co2, 800, 60, 0, 10000));\n        m.data = {temperature: e.temperature, humidity: e.humidity, co2: e.co2};\n        m.units = {temperature: \"degC\", humidity: \"%\", co2: \"ppm\"};\n    } else if (c.type === \"PRESENCE\") {\n        const avant = e.presence;\n        if (Math.random() < 0.15) e.presence = !e.presence;\n        m.data = {presence: e.presence};\n        if (e.presence && !avant) {\n            const ev = entete(c, \"event\"); ev.event = \"presence_detected\";\n            sorties.push({topic: topic(c, \"event\"), payload: ev, qos: 1});\n        }\n    } else if (c.type === \"SMOKE\") {\n        m.data = {smoke_detected: maintenant < alarmeFumee};\n    } else {\n        continue;\n    }\n    m.sequence = e.sequence;\n    sorties.push({topic: topic(c, \"telemetry\"), payload: m, qos: 1});\n}\nflow.set(\"etat\", etat);\nnode.status({fill: \"blue\", shape: \"dot\", text: sorties.length + \" messages à \" + new Date().toLocaleTimeString(\"fr-FR\")});\nreturn [sorties];",
+    "func": "const capteurs = flow.get(\"capteurs\") || [];\nconst etat = flow.get(\"etat\") || {};\nconst panne = flow.get(\"panne\") || [];\nconst alarmeFumee = flow.get(\"alarmeFumee\") || 0;\nconst surchauffe = flow.get(\"surchauffe\") || 0;\nconst maintenant = Date.now();\nconst INTERVALLE = {TEMP: 10, HUM: 15, CO2: 10, ENV: 10, PRESENCE: 5, SMOKE: 15};\n\nfunction horodatage() {\n    return new Date().toISOString().replace(/\\.\\d{3}Z$/, \"Z\");\n}\nfunction topic(c, genre) {\n    return \"copernic/\" + (c.building || \"COP\") + \"/\" + c.floor + \"/\" + c.room + \"/\" + c.external_id + \"/\" + genre;\n}\nfunction entete(c, genre) {\n    return {schema_version: 1, message_type: genre, sensor_id: c.external_id,\n            sensor_type: c.type, timestamp: horodatage(), state: \"online\"};\n}\nfunction evoluer(valeur, cible, bruit, min, max) {\n    valeur = valeur + (cible - valeur) * 0.1 + (Math.random() - 0.5) * bruit;\n    return Math.round(Math.min(max, Math.max(min, valeur)) * 10) / 10;\n}\n\nconst sorties = [];\nfor (const c of capteurs) {\n    if (panne.includes(c.external_id)) continue;\n    const e = etat[c.external_id] || (etat[c.external_id] = {\n        sequence: 0, dernier: 0, dernierStatut: 0,\n        temperature: 20 + Math.random() * 2, humidity: 40 + Math.random() * 10,\n        co2: 450 + Math.random() * 150, presence: false\n    });\n\n    if (maintenant - e.dernierStatut >= 60000) {\n        e.dernierStatut = maintenant;\n        sorties.push({topic: topic(c, \"status\"), payload: entete(c, \"status\"), qos: 1, retain: true});\n    }\n\n    if (maintenant - e.dernier < (INTERVALLE[c.type] || 10) * 1000) continue;\n    e.dernier = maintenant;\n    e.sequence += 1;\n\n    const m = entete(c, \"telemetry\");\n    const cibleTemp = maintenant < surchauffe ? 31 : 21 + 1.5 * Math.sin(maintenant / 600000);\n    if (c.type === \"TEMP\") {\n        e.temperature = evoluer(e.temperature, cibleTemp, 0.3, -40, 85);\n        m.data = {temperature: e.temperature}; m.unit = \"degC\";\n    } else if (c.type === \"HUM\") {\n        e.humidity = evoluer(e.humidity, 45, 1.5, 0, 100);\n        m.data = {humidity: e.humidity}; m.unit = \"%\";\n    } else if (c.type === \"CO2\") {\n        e.co2 = Math.round(evoluer(e.co2, 650, 40, 0, 10000));\n        m.data = {co2: e.co2}; m.unit = \"ppm\";\n    } else if (c.type === \"ENV\") {\n        e.temperature = evoluer(e.temperature, cibleTemp, 0.3, -40, 85);\n        e.humidity = evoluer(e.humidity, 48, 1.5, 0, 100);\n        e.co2 = Math.round(evoluer(e.co2, 800, 60, 0, 10000));\n        m.data = {temperature: e.temperature, humidity: e.humidity, co2: e.co2};\n        m.units = {temperature: \"degC\", humidity: \"%\", co2: \"ppm\"};\n    } else if (c.type === \"PRESENCE\") {\n        const avant = e.presence;\n        if (Math.random() < 0.15) e.presence = !e.presence;\n        m.data = {presence: e.presence};\n        if (e.presence && !avant) {\n            const ev = entete(c, \"event\"); ev.event = \"presence_detected\";\n            sorties.push({topic: topic(c, \"event\"), payload: ev, qos: 1});\n        }\n    } else if (c.type === \"SMOKE\") {\n        m.data = {smoke_detected: maintenant < alarmeFumee};\n    } else {\n        continue;\n    }\n    m.sequence = e.sequence;\n    sorties.push({topic: topic(c, \"telemetry\"), payload: m, qos: 1});\n}\nflow.set(\"etat\", etat);\nnode.status({fill: \"blue\", shape: \"dot\", text: sorties.length + \" messages à \" + new Date().toLocaleTimeString(\"fr-FR\")});\nreturn [sorties];",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
@@ -180,7 +200,7 @@
     "type": "function",
     "z": "tab-copernic",
     "name": "Déclencher alarme fumée",
-    "func": "flow.set(\"alarmeFumee\", Date.now() + 60000);\nconst capteurs = (flow.get(\"capteurs\") || []).filter(c => c.type === \"SMOKE\");\nconst sorties = capteurs.map(c => ({\n    topic: \"copernic/COP/\" + c.floor + \"/\" + c.room + \"/\" + c.external_id + \"/event\",\n    qos: 1,\n    payload: {schema_version: 1, message_type: \"event\", sensor_id: c.external_id, sensor_type: \"SMOKE\",\n              timestamp: new Date().toISOString().replace(/\\.\\d{3}Z$/, \"Z\"), state: \"online\",\n              event: \"smoke_alarm\"}\n}));\nnode.status({fill: \"red\", shape: \"dot\", text: \"Alarme jusqu'à \" + new Date(Date.now() + 60000).toLocaleTimeString(\"fr-FR\")});\nreturn [sorties];",
+    "func": "flow.set(\"alarmeFumee\", Date.now() + 60000);\nconst capteurs = (flow.get(\"capteurs\") || []).filter(c => c.type === \"SMOKE\");\nconst sorties = capteurs.map(c => ({\n    topic: \"copernic/\" + (c.building || \"COP\") + \"/\" + c.floor + \"/\" + c.room + \"/\" + c.external_id + \"/event\",\n    qos: 1,\n    payload: {schema_version: 1, message_type: \"event\", sensor_id: c.external_id, sensor_type: \"SMOKE\",\n              timestamp: new Date().toISOString().replace(/\\.\\d{3}Z$/, \"Z\"), state: \"online\",\n              event: \"smoke_alarm\"}\n}));\nnode.status({fill: \"red\", shape: \"dot\", text: \"Alarme jusqu'à \" + new Date(Date.now() + 60000).toLocaleTimeString(\"fr-FR\")});\nreturn [sorties];",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
@@ -225,7 +245,7 @@
     "type": "function",
     "z": "tab-copernic",
     "name": "Déclencher présence",
-    "func": "const capteurs = (flow.get(\"capteurs\") || []).filter(c => c.type === \"PRESENCE\");\nconst etat = flow.get(\"etat\") || {};\nconst sorties = [];\nfor (const c of capteurs) {\n    if (etat[c.external_id]) etat[c.external_id].presence = true;\n    const base = {schema_version: 1, sensor_id: c.external_id, sensor_type: \"PRESENCE\",\n                  timestamp: new Date().toISOString().replace(/\\.\\d{3}Z$/, \"Z\"), state: \"online\"};\n    const prefixe = \"copernic/COP/\" + c.floor + \"/\" + c.room + \"/\" + c.external_id;\n    sorties.push({topic: prefixe + \"/event\", qos: 1, payload: {...base, message_type: \"event\", event: \"presence_detected\"}});\n    sorties.push({topic: prefixe + \"/telemetry\", qos: 1, payload: {...base, message_type: \"telemetry\", data: {presence: true}}});\n}\nflow.set(\"etat\", etat);\nnode.status({fill: \"green\", shape: \"dot\", text: \"Présence envoyée à \" + new Date().toLocaleTimeString(\"fr-FR\")});\nreturn [sorties];",
+    "func": "const capteurs = (flow.get(\"capteurs\") || []).filter(c => c.type === \"PRESENCE\");\nconst etat = flow.get(\"etat\") || {};\nconst sorties = [];\nfor (const c of capteurs) {\n    if (etat[c.external_id]) etat[c.external_id].presence = true;\n    const base = {schema_version: 1, sensor_id: c.external_id, sensor_type: \"PRESENCE\",\n                  timestamp: new Date().toISOString().replace(/\\.\\d{3}Z$/, \"Z\"), state: \"online\"};\n    const prefixe = \"copernic/\" + (c.building || \"COP\") + \"/\" + c.floor + \"/\" + c.room + \"/\" + c.external_id;\n    sorties.push({topic: prefixe + \"/event\", qos: 1, payload: {...base, message_type: \"event\", event: \"presence_detected\"}});\n    sorties.push({topic: prefixe + \"/telemetry\", qos: 1, payload: {...base, message_type: \"telemetry\", data: {presence: true}}});\n}\nflow.set(\"etat\", etat);\nnode.status({fill: \"green\", shape: \"dot\", text: \"Présence envoyée à \" + new Date().toLocaleTimeString(\"fr-FR\")});\nreturn [sorties];",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
