@@ -79,7 +79,6 @@ services:
     restart: unless-stopped
     environment:
       MQTT_NODERED_PASSWORD: ${MQTT_NODERED_PASSWORD}
-      API_SERVICE_TOKEN: ${API_SERVICE_TOKEN}
       MQTT_INGESTION_PASSWORD: ${MQTT_INGESTION_PASSWORD}
     volumes:
       - mosquittodata:/mosquitto/data
