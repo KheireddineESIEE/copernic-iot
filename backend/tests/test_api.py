@@ -166,3 +166,16 @@ def test_batiment_et_deplacement_des_capteurs(client, admin):
     assert client.delete(f"/api/buildings/{batiment['id']}", headers=admin).status_code == 409
     r = client.get(f"/api/sensors?building_id={batiment['id']}", headers=admin)
     assert r.json()["total"] == 1
+
+
+def test_alarmes_lisibles_par_un_visiteur(client, lecture):
+    r = client.get("/api/alarms", headers=lecture)
+    assert r.status_code == 200
+    assert isinstance(r.json(), list)
+
+
+def test_simulation_reservee_a_l_admin(client, admin, lecture):
+    assert client.post("/api/simulation/fumee", headers=lecture).status_code == 403
+    assert client.post("/api/simulation/inconnue", headers=admin).status_code == 422
+    # sans Node-RED (test hors Docker), l'API répond 503 au lieu de planter
+    assert client.post("/api/simulation/fumee", headers=admin).status_code in (200, 503)

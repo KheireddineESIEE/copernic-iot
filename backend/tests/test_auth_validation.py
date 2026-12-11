@@ -108,3 +108,34 @@ def test_lecture_des_dernieres_mesures():
     assert r["COP-TEMP-001"]["valeurs"] == {"temperature": 21.4}
     assert r["COP-PRES-001"]["valeurs"]["presence"] is True
     assert r["COP-ENV-001"]["time"] == "2026-12-10T17:00:01Z"
+
+
+# ---------- alarmes ----------
+from app.alarmes import calculer_alarmes
+
+
+def fiche_capteur(ext, type_code, statut="online"):
+    return {"external_id": ext, "type_code": type_code, "room_code": "0B240", "floor_code": "0B",
+            "building_id": 1, "communication_status": statut}
+
+
+def test_alarme_temperature_avec_seuil_du_capteur():
+    a = calculer_alarmes([fiche_capteur("T1", "TEMP")], {"T1": {"temperature": (16.0, 25.0)}},
+                         {"T1": {"valeurs": {"temperature": 26.4}}})
+    assert [x["categorie"] for x in a] == ["temperature"]
+    assert "26.4" in a[0]["message"] and "max 25" in a[0]["message"]
+
+
+def test_seuils_par_defaut_et_valeurs_normales():
+    mesures = {"E1": {"valeurs": {"temperature": 22.0, "humidity": 45.0, "co2": 1200.0}}}
+    a = calculer_alarmes([fiche_capteur("E1", "ENV")], {}, mesures)
+    assert [x["categorie"] for x in a] == ["co2"]
+
+
+def test_fumee_presence_et_hors_ligne():
+    capteurs = [fiche_capteur("S1", "SMOKE"), fiche_capteur("P1", "PRESENCE"), fiche_capteur("H1", "HUM", "offline"),
+                fiche_capteur("U1", "TEMP", "unknown")]
+    mesures = {"S1": {"valeurs": {"smoke_detected": True}}, "P1": {"valeurs": {"presence": False}},
+               "H1": {"valeurs": {"humidity": 99.0}}, "U1": {"valeurs": {"temperature": 50.0}}}
+    a = calculer_alarmes(capteurs, {}, mesures)
+    assert [(x["external_id"], x["categorie"]) for x in a] == [("S1", "fumee"), ("H1", "hors_ligne")]

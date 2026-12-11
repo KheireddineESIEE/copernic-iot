@@ -993,5 +993,117 @@
         "py": 0
       }
     }
+  },
+  {
+    "id": "c-web",
+    "type": "comment",
+    "z": "tab-copernic",
+    "name": "5. Mêmes déclenchements depuis la page Simulation du site (appelés par l'API)",
+    "info": "",
+    "x": 330,
+    "y": 1020,
+    "wires": []
+  },
+  {
+    "id": "h-simu",
+    "type": "http in",
+    "z": "tab-copernic",
+    "name": "POST /simulation/:action",
+    "url": "/simulation/:action",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 170,
+    "y": 1080,
+    "wires": [
+      [
+        "f-routeur"
+      ]
+    ]
+  },
+  {
+    "id": "f-routeur",
+    "type": "function",
+    "z": "tab-copernic",
+    "name": "Choisir le déclenchement",
+    "func": "// Appelé par l'API (page Simulation du site) : POST /simulation/:action\nconst sorties = {fumee: 0, presence: 1, surchauffe: 2, panne: 3, invalides: 4};\nconst action = msg.req.params.action;\nconst reponse = {req: msg.req, res: msg.res};\nif (!(action in sorties)) {\n    reponse.statusCode = 404;\n    reponse.payload = {detail: \"Action inconnue\"};\n    return [null, null, null, null, null, reponse];\n}\nconst resultat = [null, null, null, null, null, null];\nresultat[sorties[action]] = {payload: Date.now()};\nreponse.payload = {ok: true, action: action};\nresultat[5] = reponse;\nreturn resultat;",
+    "outputs": 6,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 420,
+    "y": 1080,
+    "wires": [
+      [
+        "f-fumee"
+      ],
+      [
+        "f-presence"
+      ],
+      [
+        "f-chaud"
+      ],
+      [
+        "f-panne"
+      ],
+      [
+        "f-invalide"
+      ],
+      [
+        "h-rep"
+      ]
+    ]
+  },
+  {
+    "id": "h-rep",
+    "type": "http response",
+    "z": "tab-copernic",
+    "name": "Réponse",
+    "statusCode": "",
+    "headers": {
+      "content-type": "application/json"
+    },
+    "x": 650,
+    "y": 1120,
+    "wires": []
+  },
+  {
+    "id": "h-etat",
+    "type": "http in",
+    "z": "tab-copernic",
+    "name": "GET /simulation/etat",
+    "url": "/simulation/etat",
+    "method": "get",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 160,
+    "y": 1160,
+    "wires": [
+      [
+        "f-etat-web"
+      ]
+    ]
+  },
+  {
+    "id": "f-etat-web",
+    "type": "function",
+    "z": "tab-copernic",
+    "name": "État pour le site",
+    "func": "// État de la simulation, lu par la page Simulation du site\nconst capteurs = flow.get(\"capteurs\") || [];\nconst fumee = flow.get(\"alarmeFumee\") || 0;\nconst chaud = flow.get(\"surchauffe\") || 0;\nmsg.payload = {\n    capteurs: capteurs.length,\n    panne: flow.get(\"panne\") || [],\n    fumee_jusqu_a: fumee > Date.now() ? new Date(fumee).toISOString() : null,\n    surchauffe_jusqu_a: chaud > Date.now() ? new Date(chaud).toISOString() : null\n};\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 400,
+    "y": 1160,
+    "wires": [
+      [
+        "h-rep"
+      ]
+    ]
   }
 ]

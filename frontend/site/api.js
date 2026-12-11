@@ -197,5 +197,33 @@ function installerSession() {
   }
 }
 
+const TYPES_ALARMES = [
+  ["TEMP", "Température"], ["HUM", "Humidité"], ["CO2", "CO2"],
+  ["ENV", "Multi-mesures"], ["SMOKE", "Fumée"], ["PRESENCE", "Présence"],
+];
+
+async function chargerAlarmes() {
+  const zone = document.getElementById("alarmes");
+  if (!zone) return;
+  const batiment = await batimentActif();
+  let alarmes;
+  try {
+    alarmes = await api(`/alarms${batiment ? `?building_id=${batiment.id}` : ""}`);
+  } catch (e) {
+    zone.innerHTML = `<p class="petit">Alarmes indisponibles pour le moment.</p>`;
+    return;
+  }
+  zone.innerHTML = TYPES_ALARMES.map(([code, libelle]) => {
+    const liste = alarmes.filter((a) => a.type === code);
+    const lignes = liste.map((a) => `<li><strong>${echapper(a.external_id)}</strong> (${echapper(a.room)}) : ${echapper(a.message)}</li>`).join("");
+    return `<div class="alarme-type ${liste.length ? "en-alarme" : "normal"}">
+      <div class="alarme-entete"><span>${libelle}</span>
+        <span class="alarme-etat">${liste.length ? `${liste.length} alarme${liste.length > 1 ? "s" : ""}` : "Normal"}</span></div>
+      ${liste.length ? `<ul>${lignes}</ul>` : `<p class="petit">Aucune alarme</p>`}
+    </div>`;
+  }).join("");
+  document.getElementById("alarmes-maj").textContent = "· mis à jour à " + new Date().toLocaleTimeString("fr-FR");
+}
+
 installerSession();
 if (!PAGE_CONNEXION && session()) installerChoixBatiment().catch(() => {});

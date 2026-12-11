@@ -53,9 +53,15 @@ La page **Bâtiment** du site (compte admin) permet d'ajouter un bâtiment, ses 
 
 La page **Vue 3D** montre le campus en 3D (Three.js, fourni dans `frontend/site/lib`, sans connexion Internet). Chaque bâtiment enregistré en base apparaît comme un immeuble sur sa parcelle, avec une antenne verte quand ses capteurs envoient des données et rouge quand un capteur est hors ligne. Quand on ajoute un bâtiment dans la page Bâtiment, il apparaît tout seul sur le campus, sans limite de nombre (les parcelles se rangent par lignes de trois).
 
-Un clic sur un bâtiment fait entrer dans son plan : un plateau par étage, les salles avec leurs murs, et un badge par capteur avec sa dernière valeur lue dans InfluxDB (route `GET /api/measurements/latest`). Le sol de chaque salle est vert si tout va bien et rouge si un capteur est hors ligne. Les onglets permettent d'afficher un seul étage. À chaque nouveau message, une onde part du capteur et un point remonte vers le nuage qui représente la chaîne Mosquitto, ingestion, InfluxDB. Un clic sur un capteur affiche ses détails et un lien vers sa fiche.
+Un clic sur un bâtiment fait entrer dans son plan : un plateau par étage, les salles avec leurs murs, et un badge par capteur avec sa dernière valeur lue dans InfluxDB (route `GET /api/measurements/latest`). Le sol de chaque salle est vert si tout va bien et rouge si un capteur est hors ligne ou en alarme. Un capteur en alarme (température ou humidité hors seuils, CO2 trop haut, fumée, présence, capteur hors ligne) a son badge qui passe en rouge et clignote, et l'étiquette du bâtiment sur le campus affiche le nombre d'alarmes en cours. Les alarmes viennent de la route `GET /api/alarms`, relue toutes les 4 secondes. Les onglets permettent d'afficher un seul étage. À chaque nouveau message, une onde part du capteur et un point remonte vers le nuage qui représente la chaîne Mosquitto, ingestion, InfluxDB. Un clic sur un capteur affiche ses détails et un lien vers sa fiche.
 
 Une salle qui contient des capteurs ne peut être supprimée qu'en déplaçant d'abord ses capteurs dans une autre salle (le site le propose). Un étage ou un bâtiment sans capteurs est supprimé avec ses salles. Les mesures déjà stockées dans InfluxDB gardent l'ancienne salle dans leurs étiquettes.
+
+### Alarmes et simulation
+
+Le tableau de bord a une case **Alarmes en cours**, avec un bloc par type de capteur (température, humidité, CO2, multi-mesures, fumée, présence). Un bloc reste vert avec « Normal » tant que tout va bien, et passe en rouge avec la liste des capteurs concernés quand il y a une alarme. Les seuils utilisés sont ceux du capteur s'il en a, sinon 16 à 28 °C, 30 à 70 % et 1000 ppm au maximum.
+
+La page **Simulation** (compte admin) remplace les boutons de la page `/ui` de Node-RED : alarme fumée, surchauffe, présence, panne du capteur d'humidité et messages invalides. Le site appelle `POST /api/simulation/{action}`, et l'API transmet la demande à Node-RED sur le réseau interne Docker (`http://nodered:1880/simulation/...`). Node-RED reste donc fermé depuis l'extérieur.
 
 Grafana est accessible en lecture sans compte (`GRAFANA_ANONYMOUS=true`), pour que les courbes puissent s'afficher dans la fiche d'un capteur. Les modifications dans Grafana demandent toujours le compte administrateur. Mettre `GRAFANA_ANONYMOUS=false` pour l'interdire.
 
@@ -162,7 +168,7 @@ Un capteur est **en ligne** si son dernier message valide date de moins de **60 
 2. Le capteur apparaît dans **pgAdmin** (table `sensor`).
 3. Après l'enregistrement, le site ouvre la fiche du capteur. Les 5 étapes du trajet d'une mesure s'allument en direct : moins de 15 secondes plus tard, Node-RED le simule et le capteur passe **En ligne**.
 4. La courbe de ses mesures s'affiche directement dans la fiche (panneau Grafana intégré), et dans le tableau de bord « Copernic - Suivi d'un capteur ».
-5. Dans Node-RED, cliquer sur **Alarme fumée** : l'alerte « Fumée détectée » se déclenche dans Grafana (menu Alerting).
+5. Dans la page **Simulation** du site (ou dans Node-RED `/ui`), cliquer sur **Alarme fumée** : le bloc Fumée passe en rouge sur le tableau de bord et dans la vue 3D, et l'alerte « Fumée détectée » se déclenche dans Grafana (menu Alerting).
 6. Cliquer sur **Panne capteur humidité** : après 60 secondes, le capteur passe **Hors ligne** sur le site.
 7. Cliquer sur **Messages invalides** : les 3 messages sont refusés (`docker compose logs ingestion-service`) et comptés dans Grafana.
 
@@ -183,11 +189,11 @@ Tests automatiques :
 # contrôle des messages MQTT (15 tests)
 cd ingestion && pip install pytest -r requirements.txt && python -m pytest tests
 
-# API : validation, mots de passe, jetons, lecture des mesures InfluxDB (20 tests, sans base)
+# API : validation, mots de passe, jetons, mesures InfluxDB, calcul des alarmes (23 tests, sans base)
 cd backend && pip install pytest httpx -r requirements.txt && python -m pytest tests
 
-# API branchée sur une vraie base PostgreSQL : 401, 403, 201, 409, 422, 404, 204, bâtiments et salles (15 tests)
-# soit 35 tests au total pour l'API
+# API branchée sur une vraie base PostgreSQL : 401, 403, 201, 409, 422, 404, 204, bâtiments, salles, alarmes et simulation (17 tests)
+# soit 40 tests au total pour l'API
 DATABASE_URL=postgresql://copernic:MOT_DE_PASSE@localhost:5432/copernic python -m pytest tests
 ```
 

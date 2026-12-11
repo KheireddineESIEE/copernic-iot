@@ -3,3 +3,5 @@ livrables/
 __pycache__/
 *.pyc
 sauvegarde_*
+livrables.zip
+*.tar

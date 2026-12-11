@@ -136,6 +136,8 @@ let selection = null;
 let survolBatiment = null;
 let vol = null;
 let mesures = {};
+let alarmes = {};
+let sols = new Map();
 
 function positionLot(index, total) {
   const colonnes = Math.min(3, Math.max(1, total));
@@ -362,10 +364,12 @@ function mettreAJourEtatsCampus() {
     const ceux = donnees.capteurs.filter((c) => ids.has(c.room_id));
     const enLigne = ceux.filter((c) => etatVisuel(c) === "online").length;
     const horsLigne = ceux.filter((c) => etatVisuel(c) === "offline").length;
-    const etat = horsLigne ? "offline" : enLigne ? "online" : "unknown";
-    info.panneau.element.className = `etiquette-batiment ${etat}`;
+    const nbAlarmes = ceux.reduce((n, c) => n + (alarmes[c.external_id] || []).filter((a) => a.categorie !== "hors_ligne").length, 0);
+    const etat = horsLigne || nbAlarmes ? "offline" : enLigne ? "online" : "unknown";
+    info.panneau.element.className = `etiquette-batiment ${etat}${nbAlarmes ? " alarme" : ""}`;
     info.panneau.element.innerHTML = `<strong>${echapper(b.name)}</strong>
       <span>${ceux.length} capteur${ceux.length > 1 ? "s" : ""} · ${enLigne} en ligne${horsLigne ? ` · <b>${horsLigne} hors ligne</b>` : ""}</span>
+      ${nbAlarmes ? `<span class="alarme-texte">${nbAlarmes} alarme${nbAlarmes > 1 ? "s" : ""} en cours</span>` : ""}
       <em>Cliquer pour entrer</em>`;
     const a = antennes.get(b.id);
     if (a && a.etat !== etat) {
@@ -418,6 +422,7 @@ function mur(groupe, l, p, x, z) {
 function construireInterieur() {
   vider(interieur);
   badges = new Map();
+  sols = new Map();
   if (!batimentOuvert) return;
   const info = lots.get(batimentOuvert);
   if (!info) return;
@@ -463,6 +468,7 @@ function construireInterieur() {
       sol.position.set(x, 0.17, z);
       sol.receiveShadow = true;
       sol.userData.salle = salle.id;
+      sols.set(salle.id, sol);
       g.add(sol);
 
       const fond = rangee === 0 ? z + SALLE_P / 2 : z - SALLE_P / 2;
@@ -506,10 +512,31 @@ function mettreAJourBadges() {
     if (!b) continue;
     const el = b.objet.element;
     const etat = etatVisuel(c);
-    const nouveau = `badge-capteur ${etat}`;
-    if (!el.className.startsWith(nouveau)) el.className = nouveau;
+    for (const e of Object.keys(LIBELLES)) el.classList.toggle(e, e === etat);
+    const liste = alarmes[c.external_id] || [];
+    el.classList.toggle("alarme", liste.length > 0);
+    el.title = liste.map((a) => a.message).join("\n");
     el.querySelector(".badge-valeur").textContent = valeurTexte(c);
   }
+  for (const [idSalle, sol] of sols) {
+    const ceux = donnees.capteurs.filter((c) => c.room_id === idSalle);
+    const enAlarme = ceux.some((c) => (alarmes[c.external_id] || []).length);
+    sol.material.color.setHex(enAlarme ? 0xfca5a5 : PASTELS[pire(ceux)]);
+  }
+}
+
+async function chargerAlarmesVue() {
+  let liste;
+  try {
+    liste = await api("/alarms");
+  } catch (e) {
+    return;
+  }
+  alarmes = {};
+  for (const a of liste) (alarmes[a.external_id] = alarmes[a.external_id] || []).push(a);
+  mettreAJourBadges();
+  mettreAJourEtatsCampus();
+  if (selection) afficherInfos(selection);
 }
 
 const horloge = new THREE.Clock();
@@ -579,6 +606,7 @@ function afficherInfos(id) {
     <div class="infos-ligne"><span>État</span>${LIBELLES[etat]}</div>
     <div class="infos-ligne"><span>Dernière mesure</span>${valeurTexte(c)}</div>
     <div class="infos-ligne"><span>Dernier message</span>${dernier}</div>
+    ${(alarmes[c.external_id] || []).map((al) => `<div class="infos-ligne infos-alarme">${echapper(al.message)}</div>`).join("")}
     <div class="infos-boutons">
       <a class="bouton" href="fiche.html?id=${c.id}">Ouvrir la fiche</a>
       <button class="secondaire" id="fermer-infos">Fermer</button>
@@ -860,6 +888,8 @@ async function demarrer() {
   if (ouvrir && lots.has(ouvrir)) ouvrirBatiment(ouvrir);
   setInterval(() => rafraichir().catch(() => {}), 3000);
   setInterval(() => chargerMesures(), 4000);
+  chargerAlarmesVue();
+  setInterval(chargerAlarmesVue, 4000);
 }
 
 demarrer().catch((e) => afficherMessage(message, e.message, "erreur"));

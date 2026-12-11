@@ -152,3 +152,6 @@ async function essayer() {
 
 essayer();
 setInterval(essayer, 30000);
+
+chargerAlarmes();
+setInterval(chargerAlarmes, 5000);

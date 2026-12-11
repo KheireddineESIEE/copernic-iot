@@ -8,6 +8,7 @@ from psycopg import errors
 from .auth import (administrateur, creer_jeton, hacher_mot_de_passe,
                    utilisateur_connecte, verifier_mot_de_passe)
 from .db import pool
+from .alarmes import ACTIONS_SIMULATION, appeler_nodered, calculer_alarmes
 from .mesures import dernieres_mesures
 from .schemas import BuildingCreate, FloorCreate, Login, RoomCreate, SensorCreate, SensorUpdate
 
@@ -231,6 +232,44 @@ def latest_measurements(building_id: int | None = Query(None, gt=0)):
         return dernieres_mesures(ids)
     except Exception:
         raise HTTPException(status_code=503, detail="InfluxDB ne répond pas pour le moment")
+
+@app.get("/api/alarms", dependencies=LECTURE)
+def alarms(building_id: int | None = Query(None, gt=0)):
+    sql = SENSOR_SELECT + " WHERE s.admin_status = 'active'"
+    params = {"offline": OFFLINE_AFTER_SECONDS}
+    if building_id:
+        sql += " AND b.id = %(building_id)s"
+        params["building_id"] = building_id
+    with pool.connection() as conn:
+        capteurs = conn.execute(sql, params).fetchall()
+        seuils = {}
+        for r in conn.execute(
+            """SELECT s.external_id, t.metric, t.min_value, t.max_value
+               FROM sensor_threshold t JOIN sensor s ON s.id = t.sensor_id"""
+        ).fetchall():
+            seuils.setdefault(r["external_id"], {})[r["metric"]] = (
+                None if r["min_value"] is None else float(r["min_value"]),
+                None if r["max_value"] is None else float(r["max_value"]),
+            )
+    try:
+        mesures = dernieres_mesures([c["external_id"] for c in capteurs if c["communication_status"] == "online"])
+    except Exception:
+        mesures = {}
+    return calculer_alarmes(capteurs, seuils, mesures)
+
+@app.get("/api/simulation", dependencies=LECTURE)
+def simulation_state():
+    try:
+        return appeler_nodered("GET", "/simulation/etat")
+    except Exception:
+        raise HTTPException(status_code=503, detail="Node-RED ne répond pas pour le moment")
+
+@app.post("/api/simulation/{action}", dependencies=ECRITURE)
+def simulation_action(action: Literal[ACTIONS_SIMULATION]):
+    try:
+        return appeler_nodered("POST", f"/simulation/{action}")
+    except Exception:
+        raise HTTPException(status_code=503, detail="Node-RED ne répond pas pour le moment")
 
 @app.get("/api/sensors/{sensor_id}", dependencies=LECTURE)
 def get_sensor(sensor_id: int):

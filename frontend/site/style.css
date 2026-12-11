@@ -393,3 +393,36 @@ button:disabled { background: #9ca3af; cursor: not-allowed; }
 .badge-capteur.ping .badge-rond { animation: ping 1s ease-out; }
 @keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(34,197,94,0.7); } 100% { box-shadow: 0 0 0 16px rgba(34,197,94,0); } }
 @keyframes clignote { 50% { opacity: 0.35; } }
+
+/* ---------- alarmes (tableau de bord et simulation) ---------- */
+.alarmes-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.alarme-type { border-radius: 10px; padding: 12px 14px; border: 1px solid #d1fae5; background: #f0fdf4; }
+.alarme-type.en-alarme { border-color: #fecaca; background: #fef2f2; animation: alarme-fond 1.6s ease-in-out infinite; }
+.alarme-entete { display: flex; justify-content: space-between; align-items: center; font-weight: bold; margin-bottom: 6px; }
+.alarme-etat { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #16a34a; color: white; }
+.alarme-type.en-alarme .alarme-etat { background: #dc2626; }
+.alarme-type ul { margin: 0; padding-left: 16px; font-size: 13px; color: #7f1d1d; }
+.alarme-type li { margin: 3px 0; }
+@keyframes alarme-fond { 50% { background: #fee2e2; } }
+
+.intro-simulation { color: #4b5563; max-width: 900px; margin: 0 0 18px; }
+.simu-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.simu-carte { background: white; border-radius: 12px; padding: 18px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); border-top: 4px solid #9ca3af; display: flex; flex-direction: column; gap: 10px; }
+.simu-carte h3 { margin: 0; font-size: 16px; }
+.simu-carte p { margin: 0; color: #4b5563; font-size: 14px; flex: 1; }
+.simu-carte.rouge { border-top-color: #dc2626; }
+.simu-carte.orange { border-top-color: #ea580c; }
+.simu-carte.bleu { border-top-color: #2563eb; }
+.simu-carte.rouge button { background: #dc2626; }
+.simu-carte.orange button { background: #ea580c; }
+.simu-carte.gris button { background: #475569; }
+.simu-etat { font-size: 13px; color: #6b7280; }
+.simu-etat .en-cours { color: #dc2626; font-weight: bold; }
+
+/* ---------- alarmes dans la vue 3D ---------- */
+.badge-capteur.alarme { background: #fef2f2; box-shadow: 0 0 0 2px #dc2626, 0 4px 14px rgba(220, 38, 38, 0.35); }
+.badge-capteur.alarme .badge-rond { background: #dc2626; animation: clignote 0.9s infinite; }
+.badge-capteur.alarme .badge-valeur { color: #b91c1c; }
+.etiquette-batiment.alarme { border-top-color: #dc2626; }
+.etiquette-batiment .alarme-texte { color: #dc2626; font-size: 12px; font-weight: bold; }
+.infos-alarme { color: #dc2626; font-weight: bold; }
