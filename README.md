@@ -2,7 +2,7 @@
 
 Projet Full Stack IoT (ESIEE Paris) : gestion des capteurs du bâtiment Copernic, simulation des mesures, transport MQTT, stockage InfluxDB et visualisation Grafana. Tout tourne dans Docker et se lance avec **une seule commande**.
 
-Groupes :
+Groupe :
 
 - Akli_Benhadda_Bensebah_HA_Kuzdowicz
 
@@ -77,6 +77,13 @@ ssh -i cle.pem -L 5050:localhost:5050 -L 1880:localhost:1880 -L 8086:localhost:8
 ```
 
 Dans pgAdmin, enregistrer le serveur avec l'hôte **`postgres`** (nom du service Docker), port 5432.
+
+Pour voir passer les messages MQTT en direct (depuis le dossier du projet, sur la machine) :
+
+```bash
+set -a; . ./.env; set +a
+docker compose exec mosquitto mosquitto_sub -u ingestion -P "$MQTT_INGESTION_PASSWORD" -t 'copernic/#' -v
+```
 
 ## 3. Architecture
 
@@ -176,10 +183,11 @@ Tests automatiques :
 # contrôle des messages MQTT (15 tests)
 cd ingestion && pip install pytest -r requirements.txt && python -m pytest tests
 
-# API : validation, mots de passe, jetons (19 tests, sans base)
+# API : validation, mots de passe, jetons, lecture des mesures InfluxDB (20 tests, sans base)
 cd backend && pip install pytest httpx -r requirements.txt && python -m pytest tests
 
-# API branchée sur une vraie base PostgreSQL : 401, 403, 201, 409, 422, 404, 204 (13 tests)
+# API branchée sur une vraie base PostgreSQL : 401, 403, 201, 409, 422, 404, 204, bâtiments et salles (15 tests)
+# soit 35 tests au total pour l'API
 DATABASE_URL=postgresql://copernic:MOT_DE_PASSE@localhost:5432/copernic python -m pytest tests
 ```
 
@@ -222,10 +230,8 @@ curl -fsSL https://get.docker.com | sudo sh
 sudo usermod -aG docker $USER
 exit                                   # puis se reconnecter
 
-# 2. Récupérer le projet (dépôt privé)
-sudo apt install -y gh
-gh auth login                          # code à saisir sur https://github.com/login/device
-gh repo clone KheireddineESIEE/copernic-iot
+# 2. Récupérer le projet (dépôt public)
+git clone https://github.com/KheireddineESIEE/copernic-iot.git
 cd copernic-iot
 
 # 3. Variables d'environnement
@@ -241,9 +247,13 @@ Le site est alors accessible sur `https://IP-PUBLIQUE` (certificat auto-signé :
 
 ## 10. Lancer à partir des images `.tar`
 
-Les images de nos services sont fournies en archives (`scripts/export-images.sh`). Pour les charger sur une autre machine sans reconstruire :
+Les images de nos services sont fournies en archives (`scripts/export-images.sh`). Les images seules ne suffisent pas : il faut aussi le dossier du projet (fichier `docker-compose.yml`, configurations, scripts SQL, flux Node-RED) et un fichier `.env`. Pour lancer la plateforme sur une autre machine sans reconstruire :
 
 ```bash
+git clone https://github.com/KheireddineESIEE/copernic-iot.git
+cd copernic-iot
+cp .env.example .env                   # puis changer les mots de passe
+# copier les fichiers .tar dans ce dossier, puis :
 docker load -i copernic-api_1.0.tar
 docker load -i copernic-frontend_1.0.tar
 docker load -i copernic-ingestion_1.0.tar
